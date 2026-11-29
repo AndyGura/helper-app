@@ -207,7 +207,8 @@ function planHint(r) {
   return n.items.length ? `<ul class="hint">${n.items.map(x => `<li>${esc(x.t)}</li>`).join('')}</ul>` : '';
 }
 function hiddenNotes() { try { return JSON.parse(localStorage.getItem('hidden-' + Logic.localDay()) || '[]'); } catch { return []; } }
-function next(all = false) { current = Logic.pickNext(data, new Date(), skipped, all) || false; render(); }
+function next(all = false) { // after declining every planned item, keep offering the rest (off-plan habits) instead of "plan done"
+  current = Logic.pickNext(data, new Date(), skipped, all) || (!all && skipped.length && Logic.pickNext(data, new Date(), skipped, true)) || false; render(); }
 async function finishTimer(id) {
   const t = timers().find(x => x.id === id); if (!t) return;
   data.timers = timers().filter(x => x.id !== id);
@@ -504,7 +505,7 @@ views.cal = () => {
       ${tasks.map(t => `<li class="${t.done ? 'done' : ''}" data-act="${calSel < Logic.localDay() ? 'toggleTaskDone' : 'taskMenu'}" data-v="${calSel < Logic.localDay() ? t.id + '|' + calSel : t.id}"><span class="box"></span><div><b>${esc(t.title)}</b><small>${!t.done && t.due < calSel ? `справа · прострочено з ${+t.due.slice(8)}.${t.due.slice(5, 7)}` : 'справа'}</small></div></li>`).join('')}</ul>
       ${habits.length ? `<h3>Звички</h3><ul class="list">${habits.map(li).join('')}</ul>` : ''}
       ${meals.length ? `<h3>🍽 Їжа</h3><ul class="list">${meals.map(li).join('')}</ul>` : ''}
-      ${others.length ? `<details><summary>Інші звички — відмітити заднім числом (${others.length})</summary><ul class="list">${others.map(li).join('')}</ul></details>` : ''}`;
+      ${others.length ? `<details><summary>${calSel === Logic.localDay() ? 'Інші звички (поза планом)' : 'Інші звички — відмітити заднім числом'} (${others.length})</summary><ul class="list">${others.map(li).join('')}</ul></details>` : ''}`;
   })();
   const ld = Logic.localDay(), dd = new Date(calSel + 'T12:00:00'), dl = calSel === ld ? 'Сьогодні' : `${WD[dd.getDay()]} ${ddm(calSel)}`;
   shell(`<div class="row cal-head"><button data-act="dayMove" data-v="-1">‹</button><h1>${dl}</h1><button data-act="dayMove" data-v="1">›</button></div>
