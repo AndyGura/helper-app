@@ -18,6 +18,7 @@ Personal data (project names, repos, goals, status) lives in the user's private 
 4. Weekly: progress check from the app (project routines, timers) and repo activity if accessible; one suggestion (cut scope, ship a small release, ask for feedback, pause).
 5. Motivation dips: reconnect to "why", shrink the step, celebrate shipped things. Never guilt.
 6. Ask at most 2 app questions at a time.
+7. Never hand planning back to the user (no "write down your next steps" tasks). Derive steps yourself from the project repo (issues, recent commits, TODOs) and the user's notes. Every app item = one concrete action + where (repo/file/link) + why (one line in details). Missing info → one concrete question with options, not open homework.
 
 ## Proven methods
 - Appetite, not estimates: decide how much time a step deserves (e.g. 2 sessions), then cut scope to fit.
