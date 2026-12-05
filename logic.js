@@ -277,7 +277,9 @@ const Logic = (() => {
         if (!appliesOn(r, k, data) || offOn(data, k, r.id)) continue; if (doneSet(data, k).has(r.id) || coveredAhead(data, r, k)) return 0; n++; }
       return n; };
     const routines = (data.routines || []).filter(r => !r.fixed && !r.perWeek && !r.every);
-    const m = routines.find(r => (r.prio || 2) === 1 && missed(r) >= 3) || routines.find(r => missed(r) >= 3 && r.prio !== 3);
+    // Only nag about habits scheduled today (no weekday habits on weekends).
+    const todays = routines.filter(r => appliesOn(r, today, data) && !offOn(data, today, r.id));
+    const m = todays.find(r => (r.prio || 2) === 1 && missed(r) >= 3) || todays.find(r => missed(r) >= 3 && r.prio !== 3);
     if (m) out.push({ id: 'miss:' + m.id, text: `«${m.title}» не було 3 дні. Хоч 5 хвилин сьогодні?` });
     const best = routines.map(r => [r, streak(data, r, today)]).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1])[0];
     if (best) out.push({ id: 'streak:' + best[0].id, text: `«${best[0].title}»: ${best[1]} днів поспіль 💪` });
