@@ -28,6 +28,7 @@ Personal settings (preferred lab, branch, ordering steps, where to file results,
 
 ## Recording
 - Store results with date, lab and order number, plus the interpretation, in the private data repo.
+- Anything the user agrees to take daily (supplement, medicine) becomes a daily habit/routine with dose and end date, not only a shopping item or one-off task; check for an existing one first.
 - Close the matching "take tests" task; add tasks for the doctor visit and the retest; put supplements on the shopping list (see `data/README.md` for the item format).
 
 ## Ordering tests
