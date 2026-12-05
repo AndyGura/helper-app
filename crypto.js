@@ -3,7 +3,9 @@
 const Vault = (() => {
   const KEY = 'helper.vault', TRIES = 'helper.tries', MAX_TRIES = 5;
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+  // Chunked: spreading a large array into fromCharCode throws on iOS (JavaScriptCore caps arguments at 65536),
+  // so once the vault grew past 64 KB every save failed there.
+  const b64 = u => { const a = new Uint8Array(u); let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   let key = null, salt = null;
 

@@ -8,7 +8,7 @@ let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), cal
 let vapidMsg = null, data = null, tab = 'home', skipped = [], current = null, hiddenAt = 0, tick = null, wakeLock = null, faceOk = false, busy = false;
 const CRED = 'helper.cred';
 
-const save = async () => { Logic.rollMonthly(data); await Vault.save(data); Sync.schedule(data, async () => { await Vault.save(data); render(); }); };
+const save = async () => { Logic.rollMonthly(data); await Vault.save(data).catch(e => { alert('Не вдалося зберегти: ' + e.message); e.shown = true; throw e; }); Sync.schedule(data, async () => { await Vault.save(data); render(); }); };
 async function syncNow(quiet = true) {
   try { if (await Sync.sync(data)) { await Vault.save(data); render(); } if (!quiet) alert('Синхронізовано'); }
   catch (e) { if (!quiet) alert('Помилка синхронізації: ' + e.message); }
@@ -737,8 +737,9 @@ $app.addEventListener('submit', async e => {
     try { await Chat.send(data, text); } catch (err) { alert('Помилка: ' + err.message); }
     busy = false; await save(); render(); return;
   }
-  forms[e.target.dataset.form](Object.fromEntries(new FormData(e.target)));
-  await save(); render();
+  try { forms[e.target.dataset.form](Object.fromEntries(new FormData(e.target))); await save(); }
+  catch (err) { if (!err.shown) alert('Не вдалося зберегти: ' + err.message); return; }
+  render();
 });
 
 // Block iOS pinch/double-tap zoom (iOS ignores user-scalable=no in some modes).
