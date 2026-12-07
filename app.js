@@ -251,6 +251,8 @@ views.shop = () => {
 // ---------- Tasks & routines ----------
 // Tap on a task opens an action sheet (never marks done by accident); long text lives in a separate details view.
 let sheetTask = null, infoTask = null;
+// Open tasks first, then by due date (soonest / overdue on top), no date last.
+const byDue = (a, b) => (!!a.done - !!b.done) || (a.due || '9').localeCompare(b.due || '9');
 const taskMeta = t => [t.due && ddm(t.due), t.monthly && `${t.months === 3 ? 'щокварталу' : t.months > 1 ? `кожні ${t.months} міс.` : 'щомісяця'} ${t.monthly}-го`, t.minutes && t.minutes + ' хв', (t.details || t.link || t.visitId || t.title.length > 80) && 'є подробиці'].filter(Boolean).join(' · ');
 // Tasks that ask to find something out: «Готово» asks for the answer (saved as t.answer for the agents' review).
 const needsAnswer = t => t.ask || /^\s*(уточнити|дізнатися|дізнатись|з[’'ʼ]ясувати|спитати|запитати|перевірити,? чи)/i.test(t.title);
@@ -364,7 +366,7 @@ views.menu = () => shell(`<h1>Меню</h1><ul class="list">${activeRoles().map(
 function roleHead(rid) {
   const r = (data.roles || []).find(x => x.id === rid) || { name: rid }, ld = Logic.localDay();
   const notes = (data.inbox || []).filter(n => n.role === rid).slice(-3).reverse();
-  const tasks = (data.tasks || []).filter(t => t.role === rid && (!t.done || (t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld)));
+  const tasks = (data.tasks || []).filter(t => t.role === rid && (!t.done || (t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld))).sort(byDue);
   const habits = (data.routines || []).filter(h => h.role === rid), ds = Logic.doneSet(data, ld);
   const vis = F2(data.visits, 'visits', rid).filter(v => !v.done);
   return `<div class="row cal-head"><button data-act="tab" data-v="menu">‹</button><h1>${esc(r.emoji || '')} ${esc(r.name)}</h1></div>
@@ -415,7 +417,7 @@ views.print = () => {
 };
 function tripPrint(t) {
   const cur = esc(t.currency || ''), sum = (t.budget || []).reduce((a, b) => a + (+b.sum || 0), 0), ch = (t.options || []).find(o => o.id === t.chosen);
-  const tasks = (t.taskIds || []).map(id => data.tasks.find(x => x.id === id)).filter(x => x && !x.private);
+  const tasks = (t.taskIds || []).map(id => data.tasks.find(x => x.id === id)).filter(x => x && !x.private).sort(byDue);
   return `<p>${t.from ? `<b>${ddm(t.from)}${t.to ? '–' + ddm(t.to) : ''}</b> · ` : ''}${TRIP[t.status] || ''}</p>${t.note ? `<p>${plink(t.note)}</p>` : ''}
     ${(t.options || []).length ? `<h2>${ch ? 'Обраний варіант' : 'Варіанти'}</h2><table>${(ch ? [ch] : t.options).map(o => `<tr><td><b>${esc(o.title || '')}</b>${o.note ? `<br>${plink(o.note)}` : ''}${o.link ? `<br>${plink(o.link)}` : ''}</td><td>${esc(o.dates || '')}</td><td class="num">${o.budget ? o.budget + ' ' + cur : ''}</td></tr>`).join('')}</table>` : ''}
     ${t.route ? `<h2>Дорога</h2><p>${plink(t.route)}</p>` : ''}${t.stay ? `<h2>Житло</h2><p>${plink(t.stay)}</p>` : ''}
@@ -457,7 +459,7 @@ let tripId = null;
 views.trip = () => {
   const t = (data.trips || []).find(x => x.id === tripId); if (!t) { tab = 'plan'; return views.plan(); }
   const dm = d => d ? `${+d.slice(8)}.${d.slice(5, 7)}` : '', cur = t.currency || '', sum = (t.budget || []).reduce((a, b) => a + (+b.sum || 0), 0);
-  const tasks = (t.taskIds || []).map(id => data.tasks.find(x => x.id === id)).filter(Boolean), pk = t.packing || [];
+  const tasks = (t.taskIds || []).map(id => data.tasks.find(x => x.id === id)).filter(Boolean).sort(byDue), pk = t.packing || [];
   const wd = d => ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][new Date(d + 'T12:00:00').getDay()];
   shell(`<div class="row cal-head"><button data-act="tab" data-v="plan">‹</button><h1>${esc(t.title)}</h1></div>
     <p>${TRIP[t.status] || ''}${t.from ? ` · ${dm(t.from)}${t.to ? '–' + dm(t.to) : ''}` : ''}</p>${t.note ? `<p class="muted">${linkify(t.note)}</p>` : ''}${t.privateNote ? `<p class="muted">🔒 ${linkify(t.privateNote)}</p>` : ''}
