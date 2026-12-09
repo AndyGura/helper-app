@@ -234,9 +234,9 @@ async function keepAwake(on) {
 
 // ---------- Shopping ----------
 views.shop = () => {
-  const stores = [...new Set(data.shopping.map(i => i.store))];
+  const shop = Logic.live(data, data.shopping), stores = [...new Set(shop.map(i => i.store))]; // items of switched-off agents hidden
   shell(`<h1>Покупки</h1>
-    ${stores.map(s => `<h3>${esc(s)}</h3><ul class="list">${data.shopping.filter(i => i.store === s).map(i =>
+    ${stores.map(s => `<h3>${esc(s)}</h3><ul class="list">${shop.filter(i => i.store === s).map(i =>
       `<li class="${i.done ? 'done' : ''}" data-act="toggleShop" data-v="${i.id}"><span class="box"></span>
        <div><b>${esc(i.text)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</div></li>`).join('')}</ul>`).join('')
     || '<p class="muted">Список порожній</p>'}
