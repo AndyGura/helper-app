@@ -24,7 +24,13 @@ const GH = (() => {
     const text = f ? f.text.replace(/\n*$/, '\n') + line + '\n' : line + '\n';
     return write(cfg, path, text, message, f?.sha || null);
   }
-  return { read, write, append };
+  // Raw bytes of any file (scans, PDFs) as a Blob; up to 100 MB.
+  async function blob(cfg, path) {
+    const r = await api(cfg, path.split('/').map(encodeURIComponent).join('/'), { headers: { Accept: 'application/vnd.github.raw+json' } });
+    if (!r.ok) throw new Error(r.status === 404 ? 'файл не знайдено в репо' : `GitHub ${r.status}`);
+    return r.blob();
+  }
+  return { read, write, append, blob };
 })();
 
 // Sync app data to <repo>/data/app.json with an item-level merge (see Logic.merge),

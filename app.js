@@ -83,7 +83,7 @@ async function unlock() {
   Logic.pruneShopping(data); tab = 'home'; render();
   syncNow();
 }
-function lock() { data = null; faceOk = false; current = null; Vault.lock(); clearInterval(tick); render(); }
+function lock() { for (const k in docFiles) { if (docFiles[k]?.url) URL.revokeObjectURL(docFiles[k].url); delete docFiles[k]; } data = null; faceOk = false; current = null; Vault.lock(); clearInterval(tick); render(); }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); if (draftTimer) draftSave(); }
   // Reload instead of a plain lock: clears memory and picks up the latest app version.
@@ -93,7 +93,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Layout ----------
 // Chat tab hidden for now (API is billed separately); code kept in chat.js.
-const UNDER_MENU = ['menu', 'role', 'plan', 'settings', 'agents', 'trip', 'visits', 'taskInfo'];
+const UNDER_MENU = ['menu', 'role', 'plan', 'settings', 'agents', 'trip', 'visits', 'taskInfo', 'docs', 'doc'];
 // Usage analytics, local only (encrypted vault, synced to the user's own data repo, no third party): usage[day][screen] = opens.
 // Bottom bar = Home + the 3 most used screens of the last 30 days (role dashboards included) + menu.
 let lastScreen = null;
@@ -104,7 +104,7 @@ let navCache = null; // computed once per app start, so buttons don't jump aroun
 function navTabs() { if (navCache) return navCache;
   const u = data.usage || {}, from = Logic.localDay(new Date(Date.now() - 30 * 864e5)), n = {};
   for (const [d, m] of Object.entries(u)) if (d >= from) for (const [k, c] of Object.entries(m)) n[k] = (n[k] || 0) + c;
-  const label = k => k.startsWith('role:') ? (data.roles || []).find(r => 'role:' + r.id === k && !Logic.offRoles(data).has(r.id))?.emoji : ({ tasks: 'Справи', shop: 'Покупки', cal: 'Сьогодні', plan: '🎯', visits: '🩺', settings: '⚙️' })[k];
+  const label = k => k.startsWith('role:') ? (data.roles || []).find(r => 'role:' + r.id === k && !Logic.offRoles(data).has(r.id))?.emoji : ({ tasks: 'Справи', shop: 'Покупки', cal: 'Сьогодні', plan: '🎯', visits: '🩺', docs: '📄', settings: '⚙️' })[k];
   const def = ['tasks', 'shop', 'cal'], cand = [...new Set([...Object.keys(n), ...def])].filter(k => label(k) && k !== 'home' && k !== 'menu');
   const top = cand.sort((a, b) => (n[b] || 0) - (n[a] || 0) || (def.indexOf(a) + 1 || 9) - (def.indexOf(b) + 1 || 9)).slice(0, 3);
   return navCache = [['home', 'Головна'], ...top.map(k => [k, label(k)]), ['menu', '☰']];
@@ -363,7 +363,8 @@ const activeRoles = () => (data.roles || []).filter(r => !Logic.offRoles(data).h
 const roleLi = r => `<li data-act="role" data-v="${r.id}"><span>${esc(r.emoji || '•')}</span><div><b>${esc(r.name)}</b><small>${esc(r.about || '')}</small></div><span>›</span></li>`;
 views.menu = () => shell(`<h1>Меню</h1><ul class="list">${activeRoles().map(roleLi).join('')}</ul>
   ${(off => off.length ? `<details><summary>Вимкнені агенти (${off.length})</summary><p class="muted">Їхні справи, звички й питання сховані, поки агента не увімкнеш.</p><ul class="list">${off.map(roleLi).join('')}</ul></details>` : '')((data.roles || []).filter(r => Logic.offRoles(data).has(r.id)))}
-  <ul class="list"><li data-act="tab" data-v="plan"><span>🎯</span><div><b>Усі цілі, бюджети й поїздки</b></div><span>›</span></li>
+  <ul class="list"><li data-act="tab" data-v="docs"><span>📄</span><div><b>Документи</b><small>Скани й PDF: переглянути, скачати, надіслати</small></div><span>›</span></li>
+  <li data-act="tab" data-v="plan"><span>🎯</span><div><b>Усі цілі, бюджети й поїздки</b></div><span>›</span></li>
   <li data-act="tab" data-v="settings"><span>⚙️</span><div><b>Налаштування</b></div><span>›</span></li></ul>`);
 function roleHead(rid) {
   const r = (data.roles || []).find(x => x.id === rid) || { name: rid }, ld = Logic.localDay();
@@ -455,6 +456,37 @@ views.visits = () => {
     <details ${vs.length ? '' : 'open'}><summary>+ Новий візит</summary><form data-form="visitNew" class="add"><input name="title" placeholder="До кого (напр. терапевт)" required><input name="date" type="date"><button class="primary">Додати</button></form></details>`);
 };
 function visitPrint(v) { return `${v.date ? `<p><b>${ddm(v.date)}</b></p>` : ''}${Object.keys(VK).map(k => (xs => xs.length ? `<h2>${VK[k]}</h2><ul class="chk">${xs.map(i => `<li>☐ ${plink(i.t)}</li>`).join('')}</ul>` : '')((v.items || []).filter(i => (i.kind || 'say') === k))).join('')}`; }
+
+// ---------- Documents: scans/PDFs kept in the data repo, listed in `docs` ({id, u, title, path, group?, date?, note?}) ----------
+// Files are fetched on demand through the GitHub token and kept in memory only (never in localStorage or the SW cache).
+let docId = null; const docFiles = {}; // id -> {file, url} | {err} | 'loading'
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', webp: 'image/webp' };
+const docName = d => (d.title || d.path).replace(/[\\/:*?"<>|]+/g, ' ').trim() + (d.path.match(/\.[a-z0-9]+$/i)?.[0] || '');
+const docIcon = d => /\.pdf$/i.test(d.path) ? '📕' : '🖼️';
+async function docLoad(d) {
+  const c = Sync.cfg(data); if (!c) { docFiles[d.id] = { err: 'Немає репо з даними (Налаштування)' }; return; }
+  docFiles[d.id] = 'loading';
+  try { const b = await GH.blob(c, d.path), ext = (d.path.split('.').pop() || '').toLowerCase();
+    const file = new File([b], docName(d), { type: MIME[ext] || b.type || 'application/octet-stream' });
+    docFiles[d.id] = { file, url: URL.createObjectURL(file) }; }
+  catch (e) { docFiles[d.id] = { err: e.message }; }
+  if (tab === 'doc' && docId === d.id) render();
+}
+views.docs = () => {
+  const ds = Logic.live(data, data.docs || []).filter(d => d.path).sort((a, b) => (a.group || '').localeCompare(b.group || '') || (b.date || '').localeCompare(a.date || '') || a.title.localeCompare(b.title));
+  const groups = [...new Set(ds.map(d => d.group || 'Інше'))];
+  shell(`<div class="row cal-head"><button data-act="tab" data-v="menu">‹</button><h1>Документи</h1></div>
+    ${groups.map(g => `<h3>${esc(g)}</h3><ul class="list">${ds.filter(d => (d.group || 'Інше') === g).map(d => `<li data-act="doc" data-v="${d.id}"><span>${docIcon(d)}</span><div><b>${esc(d.title)}</b>${d.date || d.note ? `<small>${[d.date ? ddm(d.date) + '.' + d.date.slice(0, 4) : '', esc(d.note || '')].filter(Boolean).join(' · ')}</small>` : ''}</div><span>›</span></li>`).join('')}</ul>`).join('')
+      || '<p class="muted">Документів ще немає. Надішли скан помічнику, і він з’явиться тут.</p>'}`);
+};
+views.doc = () => {
+  const d = (data.docs || []).find(x => x.id === docId); if (!d) { tab = 'docs'; return views.docs(); }
+  const f = docFiles[d.id]; if (!f) docLoad(d);
+  const body = !f || f === 'loading' ? '<p class="muted">Завантажую…</p>' : f.err ? `<p class="err">Не вдалося: ${esc(f.err)}</p><button data-act="docRetry" data-v="${d.id}">Спробувати ще</button>`
+    : `<div class="row"><button class="primary" data-act="docShare">📤 Надіслати</button><button data-act="docSave">⬇️ Скачати</button></div>
+      ${f.file.type.startsWith('image/') ? `<img class="docimg" src="${f.url}" alt="">` : `<a class="btn" href="${f.url}" target="_blank" rel="noopener">Відкрити ${esc(docName(d))}</a>`}`;
+  shell(`<div class="row cal-head"><button data-act="tab" data-v="docs">‹</button><h1>${esc(d.title)}</h1></div>${d.note ? `<p class="muted">${linkify(d.note)}</p>` : ''}${body}`);
+};
 
 // ---------- Trip plan: options → chosen, route/stay, day-by-day, budget, packing, linked tasks ----------
 const lk = x => x?.private ? '🔒 ' : '';
@@ -642,6 +674,12 @@ const acts = {
   visitTog: async v => { const [vid, iid] = v.split('|'), x = data.visits.find(y => y.id === vid), i = x?.items?.find(y => y.id === iid); if (!i) return; i.done = !i.done; Logic.touch(x); await save(); render(); },
   visitDone: async v => { const x = data.visits.find(y => y.id === v); if (!x) return; x.done = true; Logic.touch(x); await save(); render(); },
   visitPrint: v => { const x = data.visits.find(y => y.id === v); if (x) printDoc(x, visitPrint); },
+  doc: v => { docId = v; tab = 'doc'; render(); },
+  docRetry: v => { delete docFiles[v]; render(); },
+  docShare: async () => { const f = docFiles[docId]; if (!f?.file) return;
+    if (!navigator.canShare?.({ files: [f.file] })) return acts.docSave();
+    try { await navigator.share({ files: [f.file], title: f.file.name }); } catch (e) { if (e.name !== 'AbortError') alert('Не вдалося: ' + e.message); } },
+  docSave: () => { const f = docFiles[docId]; if (!f?.file) return; const a = document.createElement('a'); a.href = f.url; a.download = f.file.name; document.body.appendChild(a); a.click(); a.remove(); },
   role: v => { roleId = v; tab = 'role'; render(); },
   roleSwitch: async v => { const r = (data.roles || []).find(x => x.id === v); if (!r) return; const off = Logic.offRoles(data).has(v);
     if (!off && !confirm(`Вимкнути «${r.name}»? Його справи, звички й питання зникнуть з аппки, поки не увімкнеш.`)) return;
