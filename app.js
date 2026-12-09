@@ -104,7 +104,7 @@ let navCache = null; // computed once per app start, so buttons don't jump aroun
 function navTabs() { if (navCache) return navCache;
   const u = data.usage || {}, from = Logic.localDay(new Date(Date.now() - 30 * 864e5)), n = {};
   for (const [d, m] of Object.entries(u)) if (d >= from) for (const [k, c] of Object.entries(m)) n[k] = (n[k] || 0) + c;
-  const label = k => k.startsWith('role:') ? (data.roles || []).find(r => 'role:' + r.id === k)?.emoji : ({ tasks: 'Справи', shop: 'Покупки', cal: 'Сьогодні', plan: '🎯', visits: '🩺', settings: '⚙️' })[k];
+  const label = k => k.startsWith('role:') ? (data.roles || []).find(r => 'role:' + r.id === k && !Logic.offRoles(data).has(r.id))?.emoji : ({ tasks: 'Справи', shop: 'Покупки', cal: 'Сьогодні', plan: '🎯', visits: '🩺', settings: '⚙️' })[k];
   const def = ['tasks', 'shop', 'cal'], cand = [...new Set([...Object.keys(n), ...def])].filter(k => label(k) && k !== 'home' && k !== 'menu');
   const top = cand.sort((a, b) => (n[b] || 0) - (n[a] || 0) || (def.indexOf(a) + 1 || 9) - (def.indexOf(b) + 1 || 9)).slice(0, 3);
   return navCache = [['home', 'Головна'], ...top.map(k => [k, label(k)]), ['menu', '☰']];
@@ -169,8 +169,8 @@ views.home = () => {
   const c = current;
   shell(`<section class="home">
     ${pausedHtml ? `<div class="paused">${pausedHtml}</div>` : ''}
-    ${(data.inbox || []).length ? `<div class="inbox"><h3>Від помічника</h3>${data.inbox.map(n => `<div class="note"><p>${linkify(n.text)}</p>
-      <button class="x" data-act="dismiss" data-v="${n.id}">✕</button></div>`).join('')}</div>` : ''}
+    ${(ib => ib.length ? `<div class="inbox"><h3>Від помічника</h3>${ib.map(n => `<div class="note"><p>${linkify(n.text)}</p>
+      <button class="x" data-act="dismiss" data-v="${n.id}">✕</button></div>`).join('')}</div>` : '')(Logic.live(data, data.inbox))}
     ${(ns => ns.length ? `<div class="inbox"><h3>Помічено</h3>${ns.map(n => `<div class="note"><p>${esc(n.text)}</p>
       <button class="x" data-act="hideNote" data-v="${esc(n.id)}">✕</button></div>`).join('')}</div>` : '')(Logic.noticed(data).filter(n => !hiddenNotes().includes(n.id)))}
     ${(data.checkins || []).some(c => c.date === Logic.localDay()) ? '' : `<form data-form="checkin" class="add quick checkin"><h3>Як ти сьогодні?</h3>
@@ -179,7 +179,7 @@ views.home = () => {
     ${(qs => qs.length ? `<form data-form="answer" class="add quick checkin"><h3>Питання від помічника${qs.length > 1 ? ` (ще ${qs.length - 1})` : ''}</h3>
       <p>${esc(qs[0].q)}</p><input type="hidden" name="id" value="${qs[0].id}">
       <textarea name="a" rows="3" placeholder="Скільки хочеш, своїми словами" required></textarea>
-      <div class="row"><button class="primary">Відповісти</button><button type="button" data-act="qLater" data-v="${qs[0].id}">Пізніше</button></div></form>` : '')((data.questions || []).filter(q => !q.a && !qLater.includes(q.id)))}
+      <div class="row"><button class="primary">Відповісти</button><button type="button" data-act="qLater" data-v="${qs[0].id}">Пізніше</button></div></form>` : '')(Logic.live(data, data.questions).filter(q => !q.a && !qLater.includes(q.id)))}
     <button class="big" data-act="next">Що мені робити?</button>
     ${c && c.kind === 'sleep' ? `<div class="card"><h2>${esc(c.title)}</h2></div>` : c ? `<div class="card"><h2>${esc(c.title)}</h2>
       ${c.minutes ? `<p class="muted">${c.minutes} хв</p>` : ''}${c.kind === 'routine' && c.item.details ? `<p>${linkify(c.item.details)}</p>` : ''}${c.item && c.item.link ? `<p class="note">${linkify(c.item.link)}</p>` : ''}${planHint(c.item)}
@@ -284,14 +284,14 @@ views.taskInfo = () => { const t = data.tasks.find(x => x.id === infoTask); if (
     <button data-act="taskEdit" data-v="${t.id}">✎ Змінити</button>`); };
 
 views.tasks = () => {
-  const open = data.tasks.filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+  const open = Logic.live(data, data.tasks).filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
   const today = Logic.doneSet(data, Logic.localDay());
   const taskLi = t => t.id === editId ? `<li class="edit">${taskFormHtml(t)}</li>` : `<li class="${t.done ? 'done' : ''}" data-act="taskMenu" data-v="${t.id}"><span class="box"></span>
       <div><b class="clamp">${t.focus ? '★ ' : ''}${esc(t.title)}</b><small>${taskMeta(t)}</small></div></li>`;
-  const ld = Logic.localDay(), doneToday = data.tasks.filter(t => t.done && t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld); // done ones stay until tomorrow
+  const ld = Logic.localDay(), doneToday = Logic.live(data, data.tasks).filter(t => t.done && t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld); // done ones stay until tomorrow
   const top = open.slice(0, 3), later = open.slice(3);
   const routineLi = routineLiFactory(today);
-  const plan = Logic.dayPlan(data, Logic.localDay()), inPlan = data.routines.filter(r => plan.has(r.id)), rest = data.routines.filter(r => !plan.has(r.id));
+  const plan = Logic.dayPlan(data, Logic.localDay()), inPlan = Logic.live(data, data.routines).filter(r => plan.has(r.id)), rest = Logic.live(data, data.routines).filter(r => !plan.has(r.id));
   shell(`<h1>Справи</h1><ul class="list">${top.map(taskLi).join('') || '<p class="muted">Немає справ</p>'}${doneToday.map(taskLi).join('')}</ul>
     ${later.length ? `<details ${later.some(t => t.id === editId) ? 'open' : ''}><summary>Пізніше (${later.length})</summary><ul class="list">${later.map(taskLi).join('')}</ul></details>` : ''}
     ${taskFormHtml()}
@@ -330,7 +330,7 @@ function routineFormHtml(r) { const v = k => r?.[k] != null ? `value="${r[k]}"` 
 
 // ---------- Plans: long-term goals (exam prep), stages + progress vs targets ----------
 views.plan = (rid = null) => {
-  const F = (a, c) => (a || []).filter(x => !rid || mine(x, c, rid));
+  const F = (a, c) => (rid ? a || [] : Logic.live(data, a)).filter(x => !rid || mine(x, c, rid));
   const ps = F(data.plans, 'plans'), today = Logic.localDay(), dm = d => `${+d.slice(8)}.${d.slice(5, 7)}`;
   const tr = F(data.trips, 'trips').filter(t => t.status !== 'done'), old = F(data.trips, 'trips').filter(t => t.status === 'done');
   const tripLi = t => `<li data-act="trip" data-v="${t.id}"><div><b>${esc(t.title)}</b><small>${[TRIP[t.status], t.from && dm(t.from) + (t.to ? '–' + dm(t.to) : '')].filter(Boolean).join(' · ')}</small></div><span>›</span></li>`;
@@ -359,8 +359,10 @@ views.plan = (rid = null) => {
 // An item belongs to a role if it has `role: <id>`, else if the role owns its whole collection (Agents.owner).
 const mine = (x, coll, rid) => x.role ? x.role === rid : Agents.owner(coll) === rid;
 let roleId = null;
-const activeRoles = () => (data.roles || []).filter(r => r.status !== 'retired'); // any status but retired (guards against free text in status)
-views.menu = () => shell(`<h1>Меню</h1><ul class="list">${activeRoles().map(r => `<li data-act="role" data-v="${r.id}"><span>${esc(r.emoji || '•')}</span><div><b>${esc(r.name)}</b><small>${esc(r.about || '')}</small></div><span>›</span></li>`).join('')}</ul>
+const activeRoles = () => (data.roles || []).filter(r => !Logic.offRoles(data).has(r.id)); // switched-off agents (paused/retired) live in a folder of their own
+const roleLi = r => `<li data-act="role" data-v="${r.id}"><span>${esc(r.emoji || '•')}</span><div><b>${esc(r.name)}</b><small>${esc(r.about || '')}</small></div><span>›</span></li>`;
+views.menu = () => shell(`<h1>Меню</h1><ul class="list">${activeRoles().map(roleLi).join('')}</ul>
+  ${(off => off.length ? `<details><summary>Вимкнені агенти (${off.length})</summary><p class="muted">Їхні справи, звички й питання сховані, поки агента не увімкнеш.</p><ul class="list">${off.map(roleLi).join('')}</ul></details>` : '')((data.roles || []).filter(r => Logic.offRoles(data).has(r.id)))}
   <ul class="list"><li data-act="tab" data-v="plan"><span>🎯</span><div><b>Усі цілі, бюджети й поїздки</b></div><span>›</span></li>
   <li data-act="tab" data-v="settings"><span>⚙️</span><div><b>Налаштування</b></div><span>›</span></li></ul>`);
 function roleHead(rid) {
@@ -369,7 +371,9 @@ function roleHead(rid) {
   const tasks = (data.tasks || []).filter(t => t.role === rid && (!t.done || (t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld))).sort(byDue);
   const habits = (data.routines || []).filter(h => h.role === rid), ds = Logic.doneSet(data, ld);
   const vis = F2(data.visits, 'visits', rid).filter(v => !v.done);
+  const off = Logic.offRoles(data).has(rid);
   return `<div class="row cal-head"><button data-act="tab" data-v="menu">‹</button><h1>${esc(r.emoji || '')} ${esc(r.name)}</h1></div>
+    ${off ? '<p class="muted">Агент вимкнений: його справи, звички й питання сховані.</p>' : ''}${r.required || rid === 'r_manager' ? '' : `<button data-act="roleSwitch" data-v="${rid}">${off ? 'Увімкнути агента' : 'Вимкнути агента (сховати його справи)'}</button>`}
     ${r.about ? `<p class="muted">${esc(r.about)}</p>` : ''}${r.last ? `<p class="muted">Останнє: ${esc(r.last)}</p>` : ''}${r.next ? `<p>Далі: ${esc(r.next)}${r.date ? ' · ' + ddm(r.date) : ''}</p>` : ''}
     ${(r.summary || []).length ? `<h3>Що вже є</h3><ul class="hint">${r.summary.map(x => `<li>${linkify(x)}</li>`).join('')}</ul>` : ''}
     ${notes.map(n => `<div class="note"><p>${linkify(n.text)}</p></div>`).join('')}
@@ -489,20 +493,20 @@ views.cal = () => {
   const cells = Array(lead).fill('<div></div>');
   for (let d = 1; d <= n; d++) {
     const k = key(d), ds = Logic.doneSet(data, k), pl = Logic.dayPlan(data, k), act = data.routines.filter(r => pl.has(r.id) && !Logic.offOn(data, k, r.id));
-    const done = act.filter(r => ds.has(r.id) || Logic.coveredAhead(data, r, k)).length, total = act.length, off = data.routines.map(r => Logic.offOn(data, k, r.id)).find(Boolean);
-    const due = data.tasks.some(t => !t.done && (t.due === k || (k === today && t.due && t.due < today))), pct = total ? done / total : 0;
+    const done = act.filter(r => ds.has(r.id) || Logic.coveredAhead(data, r, k)).length, total = act.length, off = Logic.live(data, data.routines).map(r => Logic.offOn(data, k, r.id)).find(Boolean);
+    const due = Logic.live(data, data.tasks).some(t => !t.done && (t.due === k || (k === today && t.due && t.due < today))), pct = total ? done / total : 0;
     cells.push(`<button class="day ${k === today ? 'today' : ''} ${k === calSel ? 'sel' : ''}" data-act="calDay" data-v="${k}"
       style="--p:${pct}">${d}${due ? '<i></i>' : ''}${off ? `<em>${OFF[off].slice(0, 2)}</em>` : ''}</button>`);
   }
   const sel = calSel && (() => {
     const ids = Logic.doneSet(data, calSel);
     // Today also carries every overdue open task forward (missed one shows up the next day, and keeps coming).
-    const tasks = data.tasks.filter(t => t.due === calSel || (t.doneAt || '').startsWith(calSel) || (calSel === today && !t.done && t.due && t.due < today));
+    const tasks = Logic.live(data, data.tasks).filter(t => t.due === calSel || (t.doneAt || '').startsWith(calSel) || (calSel === today && !t.done && t.due && t.due < today));
     const pl = Logic.dayPlan(data, calSel), main = r => pl.has(r.id) || ids.has(r.id) || Logic.timeOn(data, calSel, r.id);
     const li = r => { const off = Logic.offOn(data, calSel, r.id), ahead = Logic.coveredAhead(data, r, calSel); return `<li class="${ids.has(r.id) || off || ahead ? 'done' : ''}" data-act="toggleRoutine" data-v="${calSel}|${r.id}"><span class="box"></span><div><b>${esc(r.title)}</b>${off ? `<small>${OFF[off]}</small>` : ahead ? '<small>зроблено наперед</small>' : !Logic.appliesOn(r, calSel, data) ? '<small>поза графіком (наперед)</small>' : ''}${r.goal || Logic.timeOn(data, calSel, r.id) ? `<small>${hm(Logic.timeOn(data, calSel, r.id))}${r.goal ? ' з ' + hm(r.goal * 6e4) : ''}</small>` : ''}${rdet(r)}</div>
       ${r.goal ? Object.keys(OFF).map(k => `<button class="mini ${off === k ? 'primary' : ''}" data-act="setOff" data-v="${calSel}|${r.id}|${k}" title="${OFF[k]}">${OFF[k].slice(0, 2)}</button>`).join('') : ''}</li>`; };
-    const others = data.routines.filter(r => !main(r) && !isMeal(r));
-    const hs = data.routines.filter(main), habits = hs.filter(r => !isMeal(r)), meals = data.routines.filter(r => isMeal(r) && (main(r) || Logic.appliesOn(r, calSel, data)));
+    const rs = Logic.live(data, data.routines), others = rs.filter(r => !main(r) && !isMeal(r));
+    const hs = rs.filter(main), habits = hs.filter(r => !isMeal(r)), meals = rs.filter(r => isMeal(r) && (main(r) || Logic.appliesOn(r, calSel, data)));
     return `${tasks.length ? '<h3>Справи</h3>' : ''}<ul class="list">
       ${tasks.map(t => `<li class="${t.done ? 'done' : ''}" data-act="${calSel < Logic.localDay() ? 'toggleTaskDone' : 'taskMenu'}" data-v="${calSel < Logic.localDay() ? t.id + '|' + calSel : t.id}"><span class="box"></span><div><b>${esc(t.title)}</b><small>${!t.done && t.due < calSel ? `справа · прострочено з ${+t.due.slice(8)}.${t.due.slice(5, 7)}` : 'справа'}</small></div></li>`).join('')}</ul>
       ${habits.length ? `<h3>Звички</h3><ul class="list">${habits.map(li).join('')}</ul>` : ''}
@@ -639,6 +643,9 @@ const acts = {
   visitDone: async v => { const x = data.visits.find(y => y.id === v); if (!x) return; x.done = true; Logic.touch(x); await save(); render(); },
   visitPrint: v => { const x = data.visits.find(y => y.id === v); if (x) printDoc(x, visitPrint); },
   role: v => { roleId = v; tab = 'role'; render(); },
+  roleSwitch: async v => { const r = (data.roles || []).find(x => x.id === v); if (!r) return; const off = Logic.offRoles(data).has(v);
+    if (!off && !confirm(`Вимкнути «${r.name}»? Його справи, звички й питання зникнуть з аппки, поки не увімкнеш.`)) return;
+    Object.assign(r, { status: off ? 'active' : 'paused', u: Date.now() }); navCache = null; await save(); render(); },
   trip: v => { tripId = v; tab = 'trip'; render(); },
   packTog: async v => { const [tid, iid] = v.split('|'), t = (data.trips || []).find(x => x.id === tid), i = t?.packing?.find(x => x.id === iid); if (!i) return;
     i.done = !i.done; Logic.touch(t); await save(); render(); },

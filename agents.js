@@ -57,12 +57,12 @@ const Agents = (() => {
     data.roles = data.roles || [];
     for (const a of CATALOG) {
       const r = data.roles.find(x => x.id === a.id), status = on.has(a.id) ? 'active' : 'retired';
-      if (r) { if (r.status !== status && !(status === 'active' && r.status === 'paused')) Object.assign(r, { status, u: +now }); }
+      if (r) { if (r.status !== status) Object.assign(r, { status, u: +now }); } // picking a paused agent switches it back on
       else if (status === 'active') data.roles.push({ id: a.id, u: +now, skill: a.skill, emoji: a.emoji, name: tr(a.name, lang), about: tr(a.about, lang), status, next: ui(lang).start, date: null });
     }
     return data;
   }
-  const active = data => (data.roles || []).filter(r => r.status !== 'retired').map(r => r.id).sort();
+  const active = data => (data.roles || []).filter(r => r.status !== 'retired' && r.status !== 'paused').map(r => r.id).sort();
   return { CATALOG, UI, tr, ui, chosen, apply, active, owner };
 })();
 if (typeof module !== 'undefined') module.exports = Agents;

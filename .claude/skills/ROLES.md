@@ -14,6 +14,8 @@ The user's private data repo keeps one registry file (e.g. `roles.md`) with one 
 ## Which roles are on
 The user picks agents in the app on first start (catalog in `agents.js`; the manager is always on). Each pick becomes a `roles` item with `skill` and `status: active`; a deselected role becomes `retired`. On every review: an active `roles` item without a registry row → run the creation checklist below (first visible step within 24 h); a retired one → stop its scheduled work and mark its row retired.
 
+Switched off = `paused` or `retired` (the user can switch an agent off/on on its dashboard, or in "change team"). The app then hides every item tagged with that role (tasks, habits, inbox notes, questions, plans...) from all screens, the day plan and pushes; the role sits in a "switched-off agents" folder of the menu. Its data is kept. A switched-off role does NOTHING: no review steps, no new items, no app lines, no questions, no hand-offs to it from other roles or bridges; mirror the status into its registry row. Switched back on → resume from its registry row.
+
 ## Local specifics are config
 Skills here stay country-neutral. Tax calendars, banks and their APIs, labs, public holidays, language and currency belong to the user's private layer (a private skill with the same name, or a config file there). Never hard-code them in this repo.
 

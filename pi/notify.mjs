@@ -21,9 +21,12 @@ let state = {}; try { state = JSON.parse(readFileSync(STATE, 'utf8')); } catch {
 if (state.day !== today) state = { day: today, sent: [], pushed: (state.pushed || []).slice(-50) };
 
 // Reminders: [key, minute of day, condition, text]. Text stays neutral (others may see the lock screen).
-const open = (data.tasks || []).filter(t => !t.done);
+// Items of switched-off agents (role status paused/retired) are never pushed.
+const offRoles = new Set((data.roles || []).filter(r => r.status === 'paused' || r.status === 'retired').map(r => r.id));
+const live = l => (l || []).filter(x => !x.role || !offRoles.has(x.role));
+const open = live(data.tasks).filter(t => !t.done);
 const due = open.filter(t => (t.due && t.due <= today) || (t.from && t.from <= today)).length; // `from`: remind ahead of the deadline
-const freshNote = (data.inbox || []).some(n => Date.now() - (n.u || 0) < 6 * 3600e3);
+const freshNote = live(data.inbox).some(n => Date.now() - (n.u || 0) < 6 * 3600e3);
 const rules = [
   ['morning', weekend ? 570 : 510, true, due ? `План на сьогодні готовий · ${due} на сьогодні` : 'План на сьогодні готовий'],
   ['note', 1305, freshNote, 'Є нотатка від помічника'],
@@ -34,7 +37,7 @@ const send = body => webpush.sendNotification(sub, JSON.stringify({ title: 'По
 if (process.argv[2] === 'test') { await send('Тест: нагадування працюють ✓'); console.log('sent test'); process.exit(0); }
 // Ad-hoc pushes: inbox items with `push` (string = neutral body) are sent once, on the next run.
 state.pushed = state.pushed || [];
-for (const n of (data.inbox || []).filter(n => n.push && !state.pushed.includes(n.id))) {
+for (const n of live(data.inbox).filter(n => n.push && !state.pushed.includes(n.id))) {
   try { await send(typeof n.push === 'string' ? n.push : 'Є нотатка від помічника'); state.pushed.push(n.id); console.log(today, 'adhoc', n.id, 'sent'); }
   catch (e) { console.error('adhoc', n.id, e.statusCode || e.message); }
 }

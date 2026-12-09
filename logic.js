@@ -8,13 +8,17 @@ const Logic = (() => {
     return { shopping: [], tasks: [], routines: [], inbox: [], memos: [], plans: [], log: {}, deleted: {}, timer: null };
   }
 
+  // Agents switched off (status paused/retired): their tagged items (tasks, habits, notes, questions...) are hidden everywhere, kept in the data.
+  const offRoles = data => new Set((data.roles || []).filter(r => r.status === 'paused' || r.status === 'retired').map(r => r.id));
+  const live = (data, list) => { const off = offRoles(data); return (list || []).filter(x => !x.role || !off.has(x.role)); };
+
   // Candidates: open one-off tasks + routines whose time window is now and not done today.
   function candidates(data, now = new Date(), all = false) {
     const today = localDay(now), h = now.getHours() + now.getMinutes() / 60, wd = now.getDay();
     const doneToday = doneSet(data, today), plan = all ? null : dayPlan(data, today);
     const late = h >= 22 || h < 4;
     const out = [];
-    for (const t of data.tasks) {
+    for (const t of live(data, data.tasks)) {
       if (t.done || (t.from && t.from > today)) continue; // `from`: hidden from "what next" until then
       let s = 10;
       if (t.due) {
@@ -24,7 +28,7 @@ const Logic = (() => {
       if (t.focus) s += 30;
       out.push({ kind: 'task', id: t.id, title: t.title, minutes: t.minutes || 0, score: s, item: t });
     }
-    for (const r of data.routines) {
+    for (const r of live(data, data.routines)) {
       if (plan && !plan.has(r.id)) continue;
       if (doneToday.has(r.id) || !appliesOn(r, today, data) || offOn(data, today, r.id) || coveredAhead(data, r, today)) continue;
       const wk = r.perWeek ? weekCount(data, r, today) : 0;
@@ -110,6 +114,7 @@ const Logic = (() => {
   }
   // Habits that could be done on `day` at all.
   function eligible(data, r, day) {
+    if (r.role && offRoles(data).has(r.role)) return false;
     const done = doneSet(data, day).has(r.id);
     if (done) return true;
     if (!appliesOn(r, day, data) || offOn(data, day, r.id) || coveredAhead(data, r, day)) return false;
@@ -267,7 +272,7 @@ const Logic = (() => {
   // Overdue / due-soon tasks, a must-do habit missed 3 scheduled days in a row, a good streak worth praising.
   function noticed(data, now = new Date()) {
     const today = localDay(now), out = [];
-    const open = (data.tasks || []).filter(t => !t.done && t.due);
+    const open = live(data, data.tasks).filter(t => !t.done && t.due);
     const over = open.filter(t => t.due < today);
     if (over.length) out.push({ id: 'over', text: `Прострочено: «${over[0].title}»${over.length > 1 ? ` і ще ${over.length - 1}` : ''}. Може, закрити або перенести?` });
     const soon = open.filter(t => t.due >= today && daysBetween(today, t.due) <= 2).sort((a, b) => a.due < b.due ? -1 : 1)[0];
@@ -276,7 +281,7 @@ const Logic = (() => {
       for (let i = 0; i < 14 && n < 3; i++) { x.setDate(x.getDate() - 1); const k = localDay(x);
         if (!appliesOn(r, k, data) || offOn(data, k, r.id)) continue; if (doneSet(data, k).has(r.id) || coveredAhead(data, r, k)) return 0; n++; }
       return n; };
-    const routines = (data.routines || []).filter(r => !r.fixed && !r.perWeek && !r.every);
+    const routines = live(data, data.routines).filter(r => !r.fixed && !r.perWeek && !r.every);
     // Only nag about habits scheduled today (no weekday habits on weekends).
     const todays = routines.filter(r => appliesOn(r, today, data) && !offOn(data, today, r.id));
     const m = todays.find(r => (r.prio || 2) === 1 && missed(r) >= 3) || todays.find(r => missed(r) >= 3 && r.prio !== 3);
@@ -286,6 +291,6 @@ const Logic = (() => {
     return out.slice(0, 2);
   }
 
-  return { energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
+  return { offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
