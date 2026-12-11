@@ -15,6 +15,9 @@ Personal settings (mailboxes, labels per source, sender decisions, who counts as
 - Gmail connector (claude.ai) connects ONE Google account. For several mailboxes, forward the others into the main one (or Gmail "Check mail from other accounts") and give each source its own label; "Send mail as" keeps replies from the right address. Work mailboxes may forbid forwarding: ask the user to check company policy first.
 - Connector tools load at session start: a session started before the connector was connected won't see them.
 
+## Tickets, bookings, invitations
+For every ticket, booking confirmation, event invitation or appointment email: open it and the attachment, and check date, start time, duration, place, names and count against what the user planned or told you (trip plans, tasks, calendar). Report each item with a ✓ or a clear mismatch; flag missing tickets (paid but not received). Save the files to the data repo, link them in the plan, put rules from the email (documents to bring, arrive-early times) into the plan.
+
 ## Hard rules
 - NEVER send, reply or forward. Only create drafts, then tell the user (app inbox note: who it's to + one-line gist); the user reviews and sends.
 - Never permanently delete. Archive or trash only; trash only with the user's explicit OK per sender.
