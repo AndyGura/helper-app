@@ -289,11 +289,12 @@ views.tasks = () => {
   const taskLi = t => t.id === editId ? `<li class="edit">${taskFormHtml(t)}</li>` : `<li class="${t.done ? 'done' : ''}" data-act="taskMenu" data-v="${t.id}"><span class="box"></span>
       <div><b class="clamp">${t.focus ? '★ ' : ''}${esc(t.title)}</b><small>${taskMeta(t)}</small></div></li>`;
   const ld = Logic.localDay(), doneToday = Logic.live(data, data.tasks).filter(t => t.done && t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld); // done ones stay until tomorrow
-  const top = open.slice(0, 3), later = open.slice(3);
+  const top = open.slice(0, 3), overdue = open.slice(3).filter(t => t.due && t.due < ld), later = open.slice(3).filter(t => !overdue.includes(t));
+  const spoiler = (title, list) => list.length ? `<details ${list.some(t => t.id === editId) ? 'open' : ''}><summary>${title} (${list.length})</summary><ul class="list">${list.map(taskLi).join('')}</ul></details>` : '';
   const routineLi = routineLiFactory(today);
   const plan = Logic.dayPlan(data, Logic.localDay()), inPlan = Logic.live(data, data.routines).filter(r => plan.has(r.id)), rest = Logic.live(data, data.routines).filter(r => !plan.has(r.id));
   shell(`<h1>Справи</h1><ul class="list">${top.map(taskLi).join('') || '<p class="muted">Немає справ</p>'}${doneToday.map(taskLi).join('')}</ul>
-    ${later.length ? `<details ${later.some(t => t.id === editId) ? 'open' : ''}><summary>Пізніше (${later.length})</summary><ul class="list">${later.map(taskLi).join('')}</ul></details>` : ''}
+    ${spoiler('Прострочені', overdue)}${spoiler('Пізніше', later)}
     ${taskFormHtml()}
     <h1>Сьогодні</h1><p class="muted">Обов'язкові — завжди. Решта: до ${Logic.dailyCap(data, Logic.localDay())} на день${Logic.isKidsWeek(data, Logic.localDay()) ? ' (тиждень з дітьми)' : ''}.</p>
     <ul class="list">${inPlan.map(routineLi).join('')}</ul>
