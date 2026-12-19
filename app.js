@@ -13,7 +13,9 @@ async function syncNow(quiet = true) {
   try { if (await Sync.sync(data)) { await Vault.save(data); render(); } if (!quiet) alert('Синхронізовано'); }
   catch (e) { if (!quiet) alert('Помилка синхронізації: ' + e.message); }
 }
-function render() { data ? ((tab === 'agents' || (!Agents.chosen(data) && tab !== 'settings') ? views.agents() : views[tab]()), restoreDrafts()) : lockView(); }
+// A new vault starts with the data repo (restore everything from it), then the team picker if the repo has nothing.
+const needsRepo = () => !Agents.chosen(data) && !data.settings?.ghRepo && !data.settings?.repoAsked;
+function render() { data ? ((tab !== 'settings' && needsRepo() ? views.setup() : tab === 'agents' || (!Agents.chosen(data) && tab !== 'settings') ? views.agents() : views[tab]()), restoreDrafts()) : lockView(); }
 // Unsent text survives a lock/reload: drafts live in data.drafts (encrypted vault, never synced), keyed by form + item id + field.
 const DRAFT_SKIP = new Set(['settings', 'timer']);
 const draftKey = el => { const f = el.form, n = el.name || el.id; if (!n || el.type === 'password' || el.type === 'hidden' || el.id === 'imp' || (f && DRAFT_SKIP.has(f.dataset.form))) return null;
@@ -606,6 +608,13 @@ views.agents = () => { const L = data.settings?.lang || 'uk', T = Agents.ui(L), 
   $app.innerHTML = `<div class="page"><h1>${esc(T.title)}</h1><p class="muted">${esc(T.intro)}</p><ul class="list">${Agents.CATALOG.map(a =>
     `<li><label class="pick"><input type="checkbox" name="agent" value="${a.id}" ${a.required ? 'checked disabled' : act.has(a.id) ? 'checked' : ''}><span>${a.emoji}</span><div><b>${esc(Agents.tr(a.name, L))}</b>${a.required ? ` <small>· ${esc(T.always)}</small>` : ''}<small>${esc(Agents.tr(a.about, L))}</small></div></label></li>`).join('')}</ul>
     <button class="primary" data-act="agentsDone">${esc(T.done)}</button>${Agents.chosen(data) ? '' : `<button data-act="tab" data-v="settings">${esc(T.have)}</button>`}</div>`; };
+let setupMsg = '';
+views.setup = () => { const T = Agents.ui(data.settings?.lang || 'uk'), s = data.settings || {};
+  $app.innerHTML = `<div class="page"><h1>${esc(T.setupTitle)}</h1><p class="muted">${esc(T.setupIntro)}</p>
+    <form data-form="setup"><input name="ghRepo" placeholder="owner/repo" value="${esc(s.ghRepo)}" autocomplete="off">
+    <input name="ghToken" type="password" placeholder="GitHub token (fine-grained, Contents: RW)" autocomplete="off">
+    <button class="primary">${esc(T.connect)}</button></form>${setupMsg ? `<p class="err">${esc(setupMsg)}</p>` : ''}
+    <button data-act="setupFresh">${esc(T.fresh)}</button></div>`; };
 views.settings = () => { const s = data.settings || {}; shell(`${teamHtml()}<h1>Налаштування</h1>
   <button data-act="lock">Заблокувати</button>
   ${localStorage.getItem(CRED) ? '<button data-act="faceOff">Вимкнути Face ID</button>' : '<button data-act="faceEnable">Увімкнути Face ID</button>'}
@@ -634,6 +643,7 @@ const acts = {
     if (!had && Agents.chosen(data)) { tab = 'settings'; return render(); } // server already had roles/data: keep them, show the team list
     if (JSON.stringify(Agents.active(data)) !== agentsShown) { tab = 'agents'; return render(); } // roles changed during sync: show the fresh state, apply nothing
     Agents.apply(data, ids, data.settings?.lang || 'uk'); tab = 'home'; await save(); render(); },
+  setupFresh: async () => { data.settings = { ...data.settings, repoAsked: true }; setupMsg = ''; tab = 'agents'; await save(); render(); },
   key: v => { const el = document.getElementById('pin'); el.value = v === 'back' ? el.value.slice(0, -1) : (el.value + v).slice(0, 6); },
   bonus: () => { skipped = []; next(true); }, // declined items come back in bonus mode
   pushOn: async () => {
@@ -786,6 +796,16 @@ $app.addEventListener('submit', async e => {
     const f = Object.fromEntries(new FormData(e.target)), r = data.routines.find(x => x.id === f.ref);
     if (!r && !f.title.trim()) return alert('Вибери звичку або впиши назву');
     return startTimer(r ? r.title : f.title.trim(), +f.minutes > 0 ? +f.minutes : null, r ? 'routine' : 'free', r?.id || null);
+  }
+  if (e.target.dataset.form === 'setup') {
+    const f = Object.fromEntries(new FormData(e.target)), T = Agents.ui(data.settings?.lang || 'uk'), btn = e.target.querySelector('button');
+    if (!f.ghRepo.trim() || !f.ghToken.trim()) return;
+    const prev = data.settings; data.settings = { ...prev, ghRepo: f.ghRepo.trim(), ghToken: f.ghToken.trim() };
+    btn.disabled = true; btn.textContent = T.loading;
+    try { await Sync.sync(data); }
+    catch (err) { data.settings = prev; setupMsg = 'Не вдалося підключити: ' + err.message; return render(); }
+    setupMsg = ''; data.settings.repoAsked = true; tab = Agents.chosen(data) ? 'home' : 'agents';
+    await save(); if (tab === 'agents') alert(T.empty); render(); return;
   }
   if (e.target.dataset.form === 'chat') {
     const text = new FormData(e.target).get('text').trim(); if (!text || busy) return;
