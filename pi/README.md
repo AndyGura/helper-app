@@ -77,20 +77,20 @@ Paste the monobank token when asked (hidden). You should see `TEST OK: N account
 - New monobank token: run `bash bank-setup.sh` again. Stop: `crontab -e`, delete the `bank-mono.mjs` line.
 - `GitHub write 403`: step 1 not done. `monobank 403`: token wrong or revoked.
 
-## Optional: meter photos via a Telegram bot
+## Optional: talk to utility bots from your own Telegram account
 
-Each month a Telegram bot asks for photos of the meters; every photo sent to it lands in the data repo as `home/meters/<YYYY-MM>/<date>-<time>-<n>.jpg` (`METERS_DIR` in the env file to change it). Polling only (cron every 5 min), no open ports. It answers only the chat that sent `/start` during setup. The bot token stays only in `~/.helper-push.env` on the Pi.
+For chores done through a service's Telegram bot (e.g. meter readings): the Pi logs in as **your** Telegram account and runs short scripted dialogs that the helper writes into the data repo (`data/tg-jobs.json`); every answer of the bot goes back to `data/tg-results.json`. Cron every 15 min, a Telegram connection only when a job is due. It contacts only the bots you list at setup (and only real bots), whatever the jobs file says. The login session stays only in `~/.helper-push.env`. Revoke any time: Telegram → Settings → Devices → end the session.
 
-1. **Phone, Telegram (2 min):** @BotFather → `/newbot` → name + username → copy the token. (Token ever shared anywhere else? `/revoke` → pick the bot → use the new token.)
+1. **Laptop, browser (3 min):** https://my.telegram.org → log in with your phone → **API development tools** → create an app (any name, platform "Other") → keep the tab with `api_id` and `api_hash` open.
 2. **GitHub:** the Pi token needs **Contents: Read and write** (same as the bank sync, step 1 there).
 3. **Pi (ssh):**
 ```bash
-cd ~/helper-app && git pull && cd pi && bash meter-setup.sh
+cd ~/helper-app && git pull && cd pi && bash tg-setup.sh
 ```
-Paste the bot token (hidden), confirm the day (default 10), send `/start` to the bot, press Enter. The bot sends its request at once: reply with a test photo, within 5 min it answers "Збережено".
-- Asks at 10:00 (Pi time) on that day each month. Log: `tail ~/.helper-meter.log`.
-- New token: run `bash meter-setup.sh` again. Stop: `crontab -e`, delete the two `meter-bot.mjs` lines.
-- `telegram ... 401`: token wrong or revoked. `GitHub write 403`: step 2 not done.
+Paste `api_id`, `api_hash` (hidden), the bots it may talk to (`@bot_one @bot_two`), your phone number, the login code Telegram sends to your app, and the 2FA password if you have one. It prints "Logged in as …".
+- Log: `tail ~/.helper-tg.log`. Change the bot list: run `bash tg-setup.sh` again (logs in again).
+- `session revoked or invalid`: the session was ended in Telegram → run setup again. Stop: `crontab -e`, delete the `tg-jobs.mjs` line, and end the session in Telegram.
+- Job format: the comment at the top of `tg-jobs.mjs`.
 
 ## Later
 

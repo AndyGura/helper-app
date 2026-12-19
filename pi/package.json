@@ -1,1 +1,1 @@
-{ "name": "helper-pi", "private": true, "type": "module", "dependencies": { "web-push": "^3.6.7" } }
+{ "name": "helper-pi", "private": true, "type": "module", "dependencies": { "telegram": "^2.26.22", "web-push": "^3.6.7" } }
