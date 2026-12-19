@@ -41,11 +41,13 @@ const Agents = (() => {
     uk: { title: 'Обери свою команду', intro: 'Кожен агент — окрема роль помічника. Менеджер увімкнений завжди. Змінити можна в налаштуваннях.',
       always: 'завжди', done: 'Готово', change: 'Змінити команду', start: 'перший крок — короткі питання в аппці', have: 'Вже маю дані → Налаштування',
       setupTitle: 'Репозиторій з даними', setupIntro: 'Якщо дані вже є в приватному GitHub-репо, підключи його: усе завантажиться звідти. Інакше почни з нуля.',
-      connect: 'Підключити й завантажити', fresh: 'Почати з нуля (новий помічник)', loading: 'Завантажую…', empty: 'Репо підключено, але даних у ньому ще немає. Налаштуй помічника.' },
+      connect: 'Підключити й завантажити', howTo: 'Як отримати токен',
+      steps: ['Відкрий на GitHub створення fine-grained токена (посилання нижче).', 'Repository access: Only select repositories → вибери свій репо з даними.', 'Expiration: обери найдовший термін (коли токен спливе, введи новий у Налаштуваннях).', 'Permissions → Repository permissions → Contents: Read and write.', 'Generate token, скопіюй його і встав сюди разом з назвою репо у форматі owner/repo.'], tokenLink: 'Створити токен на GitHub', fresh: 'Почати з нуля (новий помічник)', loading: 'Завантажую…', empty: 'Репо підключено, але даних у ньому ще немає. Налаштуй помічника.' },
     en: { title: 'Pick your team', intro: 'Each agent is a separate helper role. The manager is always on. You can change this in settings.',
       always: 'always on', done: 'Done', change: 'Change team', start: 'first step: a few short questions in the app', have: 'I already have data → Settings',
       setupTitle: 'Data repository', setupIntro: 'If your data is already in a private GitHub repo, connect it and everything loads from there. Otherwise start fresh.',
-      connect: 'Connect and load', fresh: 'Start fresh (new helper)', loading: 'Loading…', empty: 'Repo connected, but it has no data yet. Set up your helper.' },
+      connect: 'Connect and load', howTo: 'How to get a token',
+      steps: ['Open fine-grained token creation on GitHub (link below).', 'Repository access: Only select repositories → pick your data repo.', 'Expiration: pick the longest term (when it expires, enter a new one in Settings).', 'Permissions → Repository permissions → Contents: Read and write.', 'Generate token, copy it and paste it here with the repo name as owner/repo.'], tokenLink: 'Create a token on GitHub', fresh: 'Start fresh (new helper)', loading: 'Loading…', empty: 'Repo connected, but it has no data yet. Set up your helper.' },
   };
   // Default owner of a whole collection (items may override with their own `role` field).
   const OWNS = { trips: 'r_travel', budgets: 'r_finance', visits: 'r_doctor', plans: 'r_trainer' };

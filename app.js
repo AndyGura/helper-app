@@ -609,11 +609,14 @@ views.agents = () => { const L = data.settings?.lang || 'uk', T = Agents.ui(L), 
     `<li><label class="pick"><input type="checkbox" name="agent" value="${a.id}" ${a.required ? 'checked disabled' : act.has(a.id) ? 'checked' : ''}><span>${a.emoji}</span><div><b>${esc(Agents.tr(a.name, L))}</b>${a.required ? ` <small>· ${esc(T.always)}</small>` : ''}<small>${esc(Agents.tr(a.about, L))}</small></div></label></li>`).join('')}</ul>
     <button class="primary" data-act="agentsDone">${esc(T.done)}</button>${Agents.chosen(data) ? '' : `<button data-act="tab" data-v="settings">${esc(T.have)}</button>`}</div>`; };
 let setupMsg = '';
+const tokenHelp = (T, open) => `<details${open ? ' open' : ''}><summary>${esc(T.howTo)}</summary><ol>${T.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+  <p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">${esc(T.tokenLink)}</a></p></details>`;
 views.setup = () => { const T = Agents.ui(data.settings?.lang || 'uk'), s = data.settings || {};
   $app.innerHTML = `<div class="page"><h1>${esc(T.setupTitle)}</h1><p class="muted">${esc(T.setupIntro)}</p>
     <form data-form="setup"><input name="ghRepo" placeholder="owner/repo" value="${esc(s.ghRepo)}" autocomplete="off">
-    <input name="ghToken" type="password" placeholder="GitHub token (fine-grained, Contents: RW)" autocomplete="off">
+    <input name="ghToken" type="password" placeholder="GitHub токен" autocomplete="off">
     <button class="primary">${esc(T.connect)}</button></form>${setupMsg ? `<p class="err">${esc(setupMsg)}</p>` : ''}
+    ${tokenHelp(T, true)}
     <button data-act="setupFresh">${esc(T.fresh)}</button></div>`; };
 views.settings = () => { const s = data.settings || {}; shell(`${teamHtml()}<h1>Налаштування</h1>
   <button data-act="lock">Заблокувати</button>
@@ -622,7 +625,7 @@ views.settings = () => { const s = data.settings || {}; shell(`${teamHtml()}<h1>
   <form data-form="settings">
     <input name="ghRepo" placeholder="owner/repo" value="${esc(s.ghRepo)}">
     <input name="ghToken" type="password" placeholder="GitHub токен (fine-grained, Contents: RW)" value="${esc(s.ghToken)}">
-    <button class="primary">Зберегти</button></form>
+    <button class="primary">Зберегти</button></form>${tokenHelp(Agents.ui(s.lang || 'uk'))}
   <button data-act="syncNow">Синхронізувати зараз</button>
   <h3>Тиждень з дітьми</h3><p class="muted">Чергується щотижня. Зараз: ${Logic.isKidsWeek(data, Logic.localDay()) ? '<b>мій тиждень з дітьми</b> (план менший)' : 'звичайний тиждень'}.</p>
   <button data-act="kidsWeek">${Logic.isKidsWeek(data, Logic.localDay()) ? 'Ні, цей тиждень звичайний' : 'Цей тиждень — мій з дітьми'}</button>
