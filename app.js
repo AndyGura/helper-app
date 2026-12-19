@@ -52,21 +52,27 @@ async function faceCheck() {
   } catch { lockView('Face ID не пройдено'); }
 }
 
+let pinLockTimer = null;
+const fmtWait = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0');
+  return h ? `${h} год ${m} хв` : `${m}:${x}`; };
 function lockView(msg = '') {
   const isNew = !Vault.exists();
   if (!isNew && localStorage.getItem(CRED) && !faceOk) {
     $app.innerHTML = `<section class="lock"><h1>Helper</h1><button class="primary" data-act="faceCheck">Face ID</button><p class="err">${esc(msg)}</p></section>`;
     return;
   }
+  clearTimeout(pinLockTimer);
+  const wait = isNew ? 0 : Vault.lockedFor(), left = Vault.triesLeft();
+  if (wait) { pinLockTimer = setTimeout(() => { if (!data) lockView(); }, wait % 1000 || 1000); msg = `Забагато невірних PIN. Спробуй через ${fmtWait(wait)}`; }
   $app.innerHTML = `<section class="lock">
     <h1>${isNew ? 'Придумай PIN' : 'Введи PIN'}</h1>
-    <p class="muted">${isNew ? '4–6 цифр. Не такий, як код телефона.' : `Спроб: ${Vault.triesLeft()}`}</p>
+    <p class="muted">${isNew ? '4–6 цифр. Не такий, як код телефона.' : left <= 10 ? `Спроб до стирання даних: ${left}` : ''}</p>
     ${isNew ? `<input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
     <input id="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Ще раз" autocomplete="off">
     <button class="primary" data-act="unlock">Створити</button>` : `
     <input id="pin" type="password" readonly inputmode="none" maxlength="6" autocomplete="off">
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-act="key" data-v="${n}">${n}</button>`).join('')}
-      <button data-act="key" data-v="back">⌫</button><button data-act="key" data-v="0">0</button><button class="primary" data-act="unlock">✓</button></div>`}
+      <button data-act="key" data-v="back">⌫</button><button data-act="key" data-v="0">0</button><button class="primary" data-act="unlock">✓</button></div>`.replace(/<button /g, wait ? '<button disabled ' : '<button ')}
     <p class="err">${esc(msg)}</p></section>`;
   if (isNew) document.getElementById('pin').focus();
 }
@@ -77,8 +83,10 @@ async function unlock() {
     if (pin !== document.getElementById('pin2').value) return lockView('PIN не збігається');
     data = Logic.empty(); await Vault.create(pin, data);
   } else {
+    if (Vault.lockedFor()) return lockView();
     data = await Vault.open(pin);
     if (!data) return lockView(Vault.exists() ? 'Невірний PIN' : 'Забагато спроб — дані стерто');
+    clearTimeout(pinLockTimer);
   }
   Logic.pruneShopping(data); tab = 'home'; render();
   syncNow();

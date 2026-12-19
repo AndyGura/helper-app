@@ -1,7 +1,9 @@
 // Encrypted local vault: AES-GCM key derived from the app PIN (PBKDF2).
-// Nothing is stored unencrypted. 5 wrong PINs wipe the vault.
+// Nothing is stored unencrypted. Every 5th wrong PIN locks the PIN pad for a growing time (as phones do),
+// the 50th wipes the vault. The counter and the lock survive reloads (localStorage).
 const Vault = (() => {
-  const KEY = 'helper.vault', TRIES = 'helper.tries', MAX_TRIES = 5;
+  const KEY = 'helper.vault', TRIES = 'helper.tries', LOCK = 'helper.lock', MAX_TRIES = 50, LOCK_EVERY = 5;
+  const LOCK_MIN = [1, 5, 15, 60, 180, 480]; // after 5, 10, 15, 20, 25, 30+ wrong PINs
   const enc = new TextEncoder(), dec = new TextDecoder();
   // Chunked: spreading a large array into fromCharCode throws on iOS (JavaScriptCore caps arguments at 65536),
   // so once the vault grew past 64 KB every save failed there.
@@ -16,7 +18,17 @@ const Vault = (() => {
   }
   const exists = () => !!localStorage.getItem(KEY);
   const triesLeft = () => MAX_TRIES - (+localStorage.getItem(TRIES) || 0);
-  function wipe() { localStorage.removeItem(KEY); localStorage.removeItem(TRIES); key = null; }
+  // Ms until the PIN pad unlocks (0 = open). A clock set back restarts the wait instead of skipping it.
+  function lockedFor(now = Date.now()) {
+    let l; try { l = JSON.parse(localStorage.getItem(LOCK)); } catch { l = null; }
+    if (!l) return 0;
+    if (now < l.at) { l.at = now; localStorage.setItem(LOCK, JSON.stringify(l)); }
+    const left = l.at + l.ms - now;
+    if (left <= 0) { localStorage.removeItem(LOCK); return 0; }
+    return left;
+  }
+  const reset = () => { localStorage.removeItem(TRIES); localStorage.removeItem(LOCK); };
+  function wipe() { localStorage.removeItem(KEY); reset(); key = null; }
 
   async function save(data) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -27,23 +39,28 @@ const Vault = (() => {
     salt = crypto.getRandomValues(new Uint8Array(16));
     key = await derive(pin, salt);
     await save(data);
-    localStorage.removeItem(TRIES);
+    reset();
   }
-  // Returns data, or null on wrong PIN (vault wiped after MAX_TRIES).
+  // Returns data, or null on wrong PIN or while locked (vault wiped after MAX_TRIES).
   async function open(pin) {
+    if (lockedFor()) return null;
     const v = JSON.parse(localStorage.getItem(KEY));
     salt = unb64(v.salt);
     const k = await derive(pin, salt);
     try {
       const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(v.iv) }, k, unb64(v.ct));
-      key = k; localStorage.removeItem(TRIES);
+      key = k; reset();
       return JSON.parse(dec.decode(pt));
     } catch {
       const n = (+localStorage.getItem(TRIES) || 0) + 1;
-      if (n >= MAX_TRIES) wipe(); else localStorage.setItem(TRIES, n);
+      if (n >= MAX_TRIES) wipe();
+      else {
+        localStorage.setItem(TRIES, n);
+        if (n % LOCK_EVERY === 0) localStorage.setItem(LOCK, JSON.stringify({ at: Date.now(), ms: LOCK_MIN[Math.min(n / LOCK_EVERY, LOCK_MIN.length) - 1] * 60000 }));
+      }
       return null;
     }
   }
   const lock = () => { key = null; };
-  return { exists, triesLeft, wipe, create, open, save, lock };
+  return { exists, triesLeft, lockedFor, wipe, create, open, save, lock };
 })();
