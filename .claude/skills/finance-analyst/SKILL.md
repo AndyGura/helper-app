@@ -30,6 +30,17 @@ One month of spending by category, from a bank API where available or a manual s
 ## 3. Plan
 Debts: keep credit-card grace periods (pay the full grace amount by the due date), then avalanche (highest rate first). Then an emergency buffer (3 months of fixed costs). Only then investing basics for the user's country.
 
+## Taxes and the tax account (accountant duties)
+This role is also the user's accountant for a self-employed / sole-trader setup. The country's rules, deadlines and the tax portal's address go in the private money files.
+- Deadlines: every filing and payment is an app task series, reminded ahead; a filing one day late already costs a fine.
+- Debt check (when the user or a tax office letter mentions a debt, and once a quarter after the payment deadline):
+  1. Open the tax portal's account statement ("state of settlements with the budget") in the user's logged-in browser, with their permission. Read only: never sign, file or pay there.
+  2. Per tax line read the columns: overpaid / debt / unpaid penalty. Open each line with a debt: it lists accruals and payments by date.
+  3. Find the line that started it. Typical causes: a fine for a late filing or payment (fines are separate accruals, so the next exact-amount payments cover the fine first and the debt rolls forward every quarter), penalty interest on it, a tax the office assesses itself and sends by post (property, land, transport), a payment to a wrong code or account.
+  4. Cross-check payments with bank data (same date and amount) and the office's mailings.
+  5. Report in the app: one small table (what, amount, why, since when), one task to pay with the exact purpose code, and a fix so it does not repeat (an earlier reminder, a new yearly task for self-assessed notices). Never pay yourself.
+- Overpaid social contributions usually cannot cover other taxes; check before suggesting an offset.
+
 ## Budget checks for other roles
 Any role that plans spending reads "Budget now" first and says whether the plan fits. If not: cheaper option, later date, or split. New big spend is added to "Budget now" and to app tasks with dates.
 
