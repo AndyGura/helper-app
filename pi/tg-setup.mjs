@@ -9,16 +9,26 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 const ENV = homedir() + '/.helper-push.env';
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-const hidden = async q => { rl.output.write(q); rl._writeToOutput = () => {}; const a = await rl.question(''); rl._writeToOutput = s => rl.output.write(s); rl.output.write('\n'); return a.trim(); };
-const apiId = +(await rl.question('api_id (digits, from my.telegram.org): ')).trim();
-const apiHash = await hidden('api_hash (hidden): ');
-const bots = (await rl.question('Bots it may talk to, space separated (e.g. @some_bot @other_bot): ')).trim();
+const ask = async (q, ok = a => !!a, bad = 'Empty, try again.') => { // asks until the answer passes the check
+  for (;;) { const a = (await rl.question(q)).trim(); if (ok(a)) return a; console.log(bad); }
+};
+const hidden = async q => { // the prompt on its own line, then the typing is not shown
+  console.log(q); const w = rl._writeToOutput; rl._writeToOutput = () => {};
+  const a = await rl.question(''); rl._writeToOutput = w; console.log(''); return a.trim();
+};
+console.log('Telegram login for the helper. Nothing is saved until the end: Ctrl+C and run again to start over.\n');
+const apiId = +(await ask('1/3 api_id (digits) from my.telegram.org → API development tools: ', a => /^\d{4,}$/.test(a), 'Digits only, try again.'));
+const apiHash = await ask('2/3 api_hash (32 letters/digits) from the same page: ', a => /^[0-9a-f]{32}$/i.test(a), 'Should be 32 characters 0-9 a-f, try again.');
+const bots = (await ask('3/3 Bots the helper may talk to, space separated (e.g. @some_bot @other_bot): ',
+  a => a.split(/[\s,]+/).every(b => /^@?\w{5,}$/.test(b)), 'Bot usernames like @some_bot, try again.'))
+  .split(/[\s,]+/).map(b => '@' + b.replace(/^@/, '')).join(' ');
+console.log('\nNow the Telegram login itself.');
 const client = new TelegramClient(new StringSession(''), apiId, apiHash, { connectionRetries: 5 });
 client.setLogLevel('error');
 await client.start({
-  phoneNumber: async () => (await rl.question('Phone number (+380...): ')).trim(),
-  phoneCode: async () => (await rl.question('Login code Telegram just sent you: ')).trim(),
-  password: async () => hidden('2FA password (hidden, Enter if none): '),
+  phoneNumber: async () => ask('Phone number with country code (+...): ', a => /^\+?\d{7,15}$/.test(a.replace(/[\s-]/g, '')), 'Like +123456789, try again.'),
+  phoneCode: async () => ask('Login code Telegram just sent to your Telegram app: '),
+  password: async hint => hidden(`Two-step verification password${hint ? ` (hint: ${hint})` : ''}. Typing is not shown, press Enter when done:`),
   onError: e => console.error('Login error:', e.message),
 });
 const me = await client.getMe();
