@@ -9,7 +9,8 @@
 // Results (with the bot's full transcript) go to data/tg-results.json; a job runs once (delete its result to run it again).
 // Safety: only bots listed in TG_BOTS on this machine (and only accounts Telegram marks as bots) are ever contacted,
 // whatever the jobs file says. Env: TG_API_ID, TG_API_HASH, TG_SESSION, TG_BOTS, GH_TOKEN (Read and write), GH_REPO.
-import { TelegramClient } from 'telegram';
+import { TelegramClient, Api } from 'telegram';
+import { generateRandomBigInt } from 'telegram/Helpers.js';
 import { StringSession } from 'telegram/sessions/index.js';
 const E = process.env, JOBS = 'data/tg-jobs.json', RES = 'data/tg-results.json';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -67,7 +68,14 @@ async function runJob(job, log) {
       const b = m?.buttons?.flat().find(b => re.test(b.text));
       if (!b) throw new Error(`no button /${s.click}/ (have: ${(m?.buttons || []).flat().map(b => b.text).join(' · ')})`);
       if (b.url) throw new Error(`button "${b.text}" is a link, not clicked`);
-      log.push({ dir: 'click', text: b.text }); await b.click({ sharePhone: s.sharePhone === true }); await settle();
+      log.push({ dir: 'click', text: b.text });
+      if (b.button instanceof Api.KeyboardButtonRequestPhone) { // GramJS can't click these: send the contact ourselves
+        if (s.sharePhone !== true) throw new Error(`button "${b.text}" shares the phone number: the step needs "sharePhone": true`);
+        const me = await client.getMe();
+        await client.invoke(new Api.messages.SendMedia({ peer, message: '', randomId: generateRandomBigInt(),
+          media: new Api.InputMediaContact({ phoneNumber: me.phone, firstName: me.firstName || '', lastName: me.lastName || '', vcard: '' }) }));
+      } else await b.click({});
+      await settle();
     } else if (s.expect != null) {
       const m = await last(false);
       if (!new RegExp(fill(s.expect), 'i').test(m?.message || '')) throw new Error(`expected /${s.expect}/, bot said: ${(m?.message || '').slice(0, 200)}`);
