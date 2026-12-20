@@ -96,6 +96,8 @@ Paste `api_id`, `api_hash` (hidden), the bots it may talk to (`@bot_one @bot_two
 
 - **Ad-hoc push**: add an `inbox` item with `"push": "<neutral text>"` to `data/app.json`; it is sent once on the next run (≤15 min).
 
+- **GitHub watch**: the same cron pushes new issues, pull requests and comments by other people in your public repos (owner of the data repo; other user: `GH_WATCH=<user>` in `~/.helper-push.env`, `GH_WATCH=off` to stop). Tapping the push opens the issue. Public API, no token.
+
 - **Logs**: `tail ~/.helper-push.log` (on the Pi).
 - **Update code**: `cd ~/helper-app && git pull` (on the Pi).
 - **New phone**: install the app, set PIN, ⚙️ repo + token, **Синхронізувати зараз**, then **Увімкнути нагадування на цьому телефоні**. The VAPID key comes with the sync (saved with the last subscription), so no Pi access is needed. Only if the key field is empty: on the Pi `grep VAPID_PUBLIC ~/.helper-push.env`.
