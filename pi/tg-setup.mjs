@@ -3,18 +3,21 @@
 // then saves TG_API_ID, TG_API_HASH, TG_SESSION and TG_BOTS (the only chats tg-jobs.mjs may talk to) into the env file.
 // Nothing is printed or sent anywhere else. Revoke any time: Telegram → Settings → Devices → this session.
 import { createInterface } from 'node:readline/promises';
+import { Writable } from 'node:stream';
 import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 const ENV = homedir() + '/.helper-push.env';
-const rl = createInterface({ input: process.stdin, output: process.stdout });
+let rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = async (q, ok = a => !!a, bad = 'Empty, try again.') => { // asks until the answer passes the check
   for (;;) { const a = (await rl.question(q)).trim(); if (ok(a)) return a; console.log(bad); }
 };
-const hidden = async q => { // the prompt on its own line, then the typing is not shown
-  console.log(q); const w = rl._writeToOutput; rl._writeToOutput = () => {};
-  const a = await rl.question(''); rl._writeToOutput = w; console.log(''); return a.trim();
+const hidden = async q => { // the prompt on its own line, then a second interface whose echo goes nowhere
+  console.log(q); rl.close();
+  const r = createInterface({ input: process.stdin, output: new Writable({ write: (c, e, cb) => cb() }), terminal: true });
+  const a = await r.question(''); r.close(); console.log('');
+  rl = createInterface({ input: process.stdin, output: process.stdout }); return a.trim();
 };
 console.log('Telegram login for the helper. Nothing is saved until the end: Ctrl+C and run again to start over.\n');
 const apiId = +(await ask('1/3 api_id (digits) from my.telegram.org → API development tools: ', a => /^\d{4,}$/.test(a), 'Digits only, try again.'));
