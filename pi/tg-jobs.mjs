@@ -3,6 +3,7 @@
 //   { "jobs": [ { "id": "meters_2027_01", "bot": "@some_bot", "at": "2027-01-10T10:00", "values": { "cold": "517" },
 //                 "steps": [ { "send": "/start" }, { "click": "показ" }, { "expect": "номер|особов" }, { "send": "{cold}" }, { "wait": 3 } ] } ] }
 //   send: a message ({name} = values.name) · click: the first button whose label matches the regex (last bot message with buttons)
+//   { "click": "...", "sharePhone": true }: a "share my phone number" button (only when the step says so)
 //   expect: the bot's last message must match the regex, else the job stops as failed · wait: seconds.
 //   A job with only steps [{ "send": "/start" }] is a way to explore a bot: the transcript shows its texts and buttons.
 // Results (with the bot's full transcript) go to data/tg-results.json; a job runs once (delete its result to run it again).
@@ -66,7 +67,7 @@ async function runJob(job, log) {
       const b = m?.buttons?.flat().find(b => re.test(b.text));
       if (!b) throw new Error(`no button /${s.click}/ (have: ${(m?.buttons || []).flat().map(b => b.text).join(' · ')})`);
       if (b.url) throw new Error(`button "${b.text}" is a link, not clicked`);
-      log.push({ dir: 'click', text: b.text }); await b.click({}); await settle();
+      log.push({ dir: 'click', text: b.text }); await b.click({ sharePhone: s.sharePhone === true }); await settle();
     } else if (s.expect != null) {
       const m = await last(false);
       if (!new RegExp(fill(s.expect), 'i').test(m?.message || '')) throw new Error(`expected /${s.expect}/, bot said: ${(m?.message || '').slice(0, 200)}`);
