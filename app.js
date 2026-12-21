@@ -263,10 +263,12 @@ views.shop = () => {
 let sheetTask = null, infoTask = null;
 // Open tasks first, then by due date (soonest / overdue on top), no date last.
 const byDue = (a, b) => (!!a.done - !!b.done) || (a.due || '9').localeCompare(b.due || '9');
-const taskMeta = t => [t.due && ddm(t.due), t.monthly && `${t.months === 3 ? 'щокварталу' : t.months > 1 ? `кожні ${t.months} міс.` : 'щомісяця'} ${t.monthly}-го`, t.minutes && t.minutes + ' хв', (t.details || t.link || t.visitId || t.title.length > 80) && 'є подробиці'].filter(Boolean).join(' · ');
+const money = p => `${(+p.sum).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ${p.cur || 'грн'}`;
+const paidText = p => `✓ оплачено ${ddm(p.date)}${p.sum ? ' · ' + money(p) : ''}`;
+const taskMeta = t => [(p => p && p.date && paidText(p))(Logic.paidOf(t)), !t.done && t.monthly && (p => p && 'минулого разу ' + paidText(p).slice(2))(Logic.lastPaid(data, t)), t.due && ddm(t.due), t.monthly && `${t.months === 3 ? 'щокварталу' : t.months > 1 ? `кожні ${t.months} міс.` : 'щомісяця'} ${t.monthly}-го`, t.minutes && t.minutes + ' хв', (t.details || t.link || t.visitId || t.title.length > 80) && 'є подробиці'].filter(Boolean).join(' · ');
 // Tasks that ask to find something out: «Готово» asks for the answer (saved as t.answer for the agents' review).
 const needsAnswer = t => t.ask || /^\s*(уточнити|дізнатися|дізнатись|з[’'ʼ]ясувати|спитати|запитати|перевірити,? чи)/i.test(t.title);
-let answerTask = null;
+let answerTask = null, payTask = null;
 // Habits with `ask: "<prompt>"` (e.g. whom did you write to?) ask for a short answer when marked done; answers go to the
 // `answers` collection {id, u, ref, day, text} for the agents (e.g. to rotate people). Recent answers are shown as a hint.
 let askRoutine = null;
@@ -278,6 +280,9 @@ function routineAskSheet() { const { id, day } = askRoutine, r = data.routines.f
     <textarea name="text" rows="2" placeholder="${esc(r.ask)}" required></textarea><button class="primary">✓ Готово</button></form>
     <button data-act="sheetClose">Скасувати</button></div></div>`; }
 function taskSheet() { const t = data.tasks.find(x => x.id === sheetTask); if (!t) { sheetTask = null; return ''; }
+  if (payTask === t.id) return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p>
+    <form data-form="taskPaid"><input type="hidden" name="id" value="${t.id}"><input name="sum" inputmode="decimal" placeholder="Скільки заплатив? (необов'язково)">
+    <button class="primary">✓ Оплачено</button></form><button data-act="sheetClose">Скасувати</button></div></div>`;
   if (answerTask === t.id) return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p>
     <form data-form="taskAnswer"><input type="hidden" name="id" value="${t.id}"><textarea name="answer" rows="4" placeholder="${esc(typeof t.ask === 'string' ? t.ask : 'Що дізнався? Помічник прочитає і зробить наступний крок')}" required>${esc(t.answer || '')}</textarea>
     <button class="primary">✓ Готово</button></form><button data-act="sheetClose">Скасувати</button></div></div>`;
@@ -389,6 +394,7 @@ function roleHead(rid) {
     ${r.about ? `<p class="muted">${esc(r.about)}</p>` : ''}${r.last ? `<p class="muted">Останнє: ${esc(r.last)}</p>` : ''}${r.next ? `<p>Далі: ${esc(r.next)}${r.date ? ' · ' + ddm(r.date) : ''}</p>` : ''}
     ${(r.summary || []).length ? `<h3>Що вже є</h3><ul class="hint">${r.summary.map(x => `<li>${linkify(x)}</li>`).join('')}</ul>` : ''}
     ${notes.map(n => `<div class="note"><p>${linkify(n.text)}</p></div>`).join('')}
+    ${(ps => ps.length ? `<h3>✓ Оплачено</h3><ul class="list">${ps.map(([t, p]) => `<li class="done" data-act="taskMenu" data-v="${t.id}"><span class="box"></span><div><b class="clamp">${esc(t.title)}</b><small>${paidText(p).slice(2)}</small></div></li>`).join('')}</ul>` : '')(rid !== 'r_finance' ? [] : Logic.live(data, data.tasks).filter(t => !tasks.includes(t)).map(t => [t, Logic.paidOf(t)]).filter(([, p]) => p?.date && Date.parse(ld) - Date.parse(p.date) <= 45 * 864e5).sort((a, b) => a[1].date < b[1].date ? 1 : -1).slice(0, 10))}
     ${tasks.length ? `<h3>Справи</h3><ul class="list">${tasks.map(t => `<li class="${t.done ? 'done' : ''}" data-act="taskMenu" data-v="${t.id}"><span class="box"></span><div><b class="clamp">${esc(t.title)}</b><small>${taskMeta(t)}</small></div></li>`).join('')}</ul>` : ''}
     ${habits.length ? `<h3>Звички</h3><ul class="list">${habits.map(h => `<li class="${ds.has(h.id) ? 'done' : ''}" data-act="toggleRoutine" data-v="${ld}|${h.id}"><span class="box"></span><div><b>${esc(h.title)}${(st => st >= 2 ? ` <span class="streak">🔥${st}</span>` : '')(Logic.streak(data, h))}</b>${rdet(h)}</div></li>`).join('')}</ul>` : ''}
     ${vis.length ? `<h3>Візити</h3><ul class="list">${vis.map(v => `<li data-act="tab" data-v="visits"><div><b>${esc(v.title)}</b><small>${ddm(v.date)} · ${(v.items || []).length} пунктів</small></div><span>›</span></li>`).join('')}</ul>` : ''}`;
@@ -678,7 +684,7 @@ const acts = {
   monthToggle: () => { showMonth = !showMonth; render(); },
   tab: v => { tab = v; render(); },
   other: () => { skipped.push(current.id); next(); },
-  done: async () => { if (current.kind === 'task' && needsAnswer(current.item)) return acts.taskDone(current.id); if (current.kind === 'routine' && typeof current.item.ask === 'string') return acts.toggleRoutine(Logic.localDay() + '|' + current.id); Logic.markDone(data, current); current = null; await save(); next(); },
+  done: async () => { if (current.kind === 'task' && (needsAnswer(current.item) || Logic.isPayment(current.item))) return acts.taskDone(current.id); if (current.kind === 'routine' && typeof current.item.ask === 'string') return acts.toggleRoutine(Logic.localDay() + '|' + current.id); Logic.markDone(data, current); current = null; await save(); next(); },
   start: () => { const c = current; startTimer(c.title, c.minutes, c.kind, c.id); },
   timerDone: v => { clearInterval(tick); finishTimer(v); },
   timerStop: async v => { data.timers = timers().filter(x => x.id !== v); await save(); render(); },
@@ -712,10 +718,11 @@ const acts = {
   toggleShop: async v => { const i = data.shopping.find(x => x.id === v); i.done = !i.done; i.doneAt = new Date().toISOString(); Logic.touch(i); await save(); render(); },
   toggleTask: async v => { Logic.markDone(data, { kind: 'task', id: v }); await save(); render(); },
   taskMenu: v => { sheetTask = v; render(); },
-  sheetClose: () => { sheetTask = null; answerTask = null; askRoutine = null; render(); }, noop: () => {},
+  sheetClose: () => { sheetTask = null; answerTask = null; payTask = null; askRoutine = null; render(); }, noop: () => {},
   taskDone: async v => { const t = data.tasks.find(x => x.id === v); if (t && needsAnswer(t)) { sheetTask = v; answerTask = v; return render(); }
+    if (t && Logic.isPayment(t)) { sheetTask = v; payTask = v; return render(); }
     Logic.markDone(data, { kind: 'task', id: v }); sheetTask = null; await save(); render(); },
-  taskUndo: async v => { const t = data.tasks.find(x => x.id === v); if (t) { t.done = false; delete t.doneAt; Logic.touch(t); } sheetTask = null; await save(); render(); },
+  taskUndo: async v => { const t = data.tasks.find(x => x.id === v); if (t) { t.done = false; delete t.doneAt; delete t.paid; Logic.touch(t); } sheetTask = null; await save(); render(); },
   taskInfo: v => { infoTask = v; sheetTask = null; tab = 'taskInfo'; render(); },
   taskEdit: v => { editId = v; sheetTask = null; tab = 'tasks'; render(); document.querySelector('li.edit')?.scrollIntoView({ block: 'center' }); },
   dismissMemo: async v => { Logic.remove(data, 'memos', v); await save(); render(); },
@@ -773,6 +780,8 @@ const forms = {
     Logic.setRoutine(data, f.day, f.id, true); askRoutine = null; if (current?.id === f.id) current = null; },
   taskAnswer: f => { const t = data.tasks.find(x => x.id === f.id); if (!t) return; t.answer = f.answer.trim(); delete t.answerSeen;
     Logic.markDone(data, { kind: 'task', id: t.id }); sheetTask = null; answerTask = null; if (current?.id === t.id) current = null; },
+  taskPaid: f => { const t = data.tasks.find(x => x.id === f.id); if (!t) return; const sum = parseFloat(String(f.sum || '').replace(/\s/g, '').replace(',', '.'));
+    t.paid = { date: Logic.localDay(), ...(sum > 0 ? { sum } : {}) }; Logic.markDone(data, { kind: 'task', id: t.id }); sheetTask = null; payTask = null; if (current?.id === t.id) current = null; },
   packAdd: f => { const t = (data.trips || []).find(x => x.id === f.id); if (!t) return; (t.packing = t.packing || []).push({ id: Logic.id(), t: f.t.trim(), done: false }); Logic.touch(t); },
   addTask: f => data.tasks.push({ u: Date.now(), id: Logic.id(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, done: false }),
   settings: f => { data.settings = { ...data.settings, ...f }; Chat.resetContext(); },

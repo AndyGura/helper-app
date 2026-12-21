@@ -169,6 +169,14 @@ const Logic = (() => {
   }
   const timeOn = (data, day, id) => data.time?.[day]?.[id] || 0;
 
+  // Payment tasks («Оплатити…», «Сплатити…», or `pay: true`): when done they show «✓ оплачено» with the date and sum (`paid`).
+  const isPayment = t => !!t.pay || /(^|\s)(о|с|за|до)платити/i.test(t.title || '');
+  // {date, sum?, cur?} of a done payment task; date falls back to the day it was marked done.
+  const paidOf = t => t.done && isPayment(t) ? { ...(t.paid || {}), date: t.paid?.date || (t.doneAt ? localDay(new Date(t.doneAt)) : null) } : null;
+  // Last paid copy of a monthly series (shown on the next month's open task).
+  const seriesOf = t => t.series || t.id.replace(/_\d{6}$/, '');
+  const lastPaid = (data, t) => { const s = seriesOf(t);
+    return live(data, data.tasks).filter(x => x !== t && seriesOf(x) === s && paidOf(x)?.date).map(paidOf).sort((a, b) => a.date < b.date ? 1 : -1)[0] || null; };
   function markDone(data, c, now = new Date()) {
     if (c.kind === 'task') {
       const t = data.tasks.find(x => x.id === c.id);
@@ -253,7 +261,7 @@ const Logic = (() => {
       const series = t.series || t.id, nid = `${series}_${due.slice(0, 7).replace('-', '')}`;
       const from = localDay(new Date(Date.parse(due + 'T12:00:00') - (t.lead || 0) * 864e5));
       if (!data.tasks.some(x => x.id === nid) && !data.deleted?.[nid])
-        data.tasks.push({ ...t, id: nid, series, due, from, done: false, doneAt: undefined, next: undefined, u: +now });
+        data.tasks.push({ ...t, id: nid, series, due, from, done: false, doneAt: undefined, next: undefined, paid: undefined, u: +now });
       t.next = nid; t.u = +now;
     }
   }
@@ -291,6 +299,6 @@ const Logic = (() => {
     return out.slice(0, 2);
   }
 
-  return { offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
+  return { isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
