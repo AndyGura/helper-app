@@ -249,7 +249,7 @@ const Logic = (() => {
   function rollMonthly(data, now = Date.now()) {
     for (const t of [...data.tasks]) {
       if (!t.monthly || !t.done || t.next) continue;
-      const base = t.due || (t.doneAt || new Date(now).toISOString()).slice(0, 10), due = monthlyDue(t.monthly, base, t.months || 1);
+      const base = t.due || new Date(t.doneAt || now).toISOString().slice(0, 10), due = monthlyDue(t.monthly, base, t.months || 1);
       const series = t.series || t.id, nid = `${series}_${due.slice(0, 7).replace('-', '')}`;
       const from = localDay(new Date(Date.parse(due + 'T12:00:00') - (t.lead || 0) * 864e5));
       if (!data.tasks.some(x => x.id === nid) && !data.deleted?.[nid])

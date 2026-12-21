@@ -544,7 +544,7 @@ views.cal = () => {
   const sel = calSel && (() => {
     const ids = Logic.doneSet(data, calSel);
     // Today also carries every overdue open task forward (missed one shows up the next day, and keeps coming).
-    const tasks = Logic.live(data, data.tasks).filter(t => t.due === calSel || (t.doneAt || '').startsWith(calSel) || (calSel === today && !t.done && t.due && t.due < today));
+    const tasks = Logic.live(data, data.tasks).filter(t => t.due === calSel || (t.doneAt && Logic.localDay(new Date(t.doneAt)) === calSel) || (calSel === today && !t.done && t.due && t.due < today));
     const pl = Logic.dayPlan(data, calSel), main = r => pl.has(r.id) || ids.has(r.id) || Logic.timeOn(data, calSel, r.id);
     const li = r => { const off = Logic.offOn(data, calSel, r.id), ahead = Logic.coveredAhead(data, r, calSel); return `<li class="${ids.has(r.id) || off || ahead ? 'done' : ''}" data-act="toggleRoutine" data-v="${calSel}|${r.id}"><span class="box"></span><div><b>${esc(r.title)}</b>${off ? `<small>${OFF[off]}</small>` : ahead ? '<small>зроблено наперед</small>' : !Logic.appliesOn(r, calSel, data) ? '<small>поза графіком (наперед)</small>' : ''}${r.goal || Logic.timeOn(data, calSel, r.id) ? `<small>${hm(Logic.timeOn(data, calSel, r.id))}${r.goal ? ' з ' + hm(r.goal * 6e4) : ''}</small>` : ''}${rdet(r)}</div>
       ${r.goal ? Object.keys(OFF).map(k => `<button class="mini ${off === k ? 'primary' : ''}" data-act="setOff" data-v="${calSel}|${r.id}|${k}" title="${OFF[k]}">${OFF[k].slice(0, 2)}</button>`).join('') : ''}</li>`; };
