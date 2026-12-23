@@ -2,7 +2,8 @@
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Escape, keep line breaks, make http(s) links clickable (e.g. video tutorials in coach notes).
-const linkify = t => esc(t).replace(/(?:https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)[^\s<]+/g, u => `<a href="${/^https?:/.test(u) ? u : 'https://' + u}" target="_blank" rel="noopener">▶ відкрити</a>`).replace(/\n/g, '<br>');
+// Sentence punctuation right after a link ("see https://x.com/a.") stays text, not part of the URL.
+const linkify = t => esc(t).replace(/(?:https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)[^\s<]+/g, m => { const u = m.replace(/[.,!?:)\]]+$/, ''); return `<a href="${/^https?:/.test(u) ? u : 'https://' + u}" target="_blank" rel="noopener">▶ відкрити</a>${m.slice(u.length)}`; }).replace(/\n/g, '<br>');
 const LOCK_AFTER_MS = 60e3;
 let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), calSel = null, editId = null, qLater = [];
 let vapidMsg = null, data = null, tab = 'home', skipped = [], current = null, hiddenAt = 0, tick = null, wakeLock = null, faceOk = false, busy = false;
