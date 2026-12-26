@@ -9,7 +9,13 @@ let calMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1), cal
 let vapidMsg = null, data = null, tab = 'home', skipped = [], current = null, hiddenAt = 0, tick = null, wakeLock = null, faceOk = false, busy = false;
 const CRED = 'helper.cred';
 
-const save = async () => { Logic.rollMonthly(data); await Vault.save(data).catch(e => { alert('Не вдалося зберегти: ' + e.message); e.shown = true; throw e; }); Sync.schedule(data, async () => { await Vault.save(data); render(); }); };
+// The suggested item («Що мені робити?») survives a lock: its kind|id lives in the encrypted vault (drafts, device only).
+const keepCurrent = () => { if (!data) return false; const d = (data.drafts = data.drafts || {}), k = current && current.kind !== 'sleep' ? current.kind + '|' + current.id : null;
+  if ((d._current || null) === k) return false; if (k) d._current = k; else delete d._current; return true; };
+function restoreCurrent() { const [kind, id] = (data.drafts?._current || '').split('|');
+  const it = kind === 'task' ? Logic.live(data, data.tasks).find(t => t.id === id && !t.done) : kind === 'routine' ? Logic.live(data, data.routines).find(r => r.id === id && !Logic.doneSet(data, Logic.localDay()).has(r.id)) : null;
+  current = it ? { kind, id, title: it.title, minutes: it.minutes || 0, item: it } : null; keepCurrent(); }
+const save = async () => { keepCurrent(); Logic.rollMonthly(data); await Vault.save(data).catch(e => { alert('Не вдалося зберегти: ' + e.message); e.shown = true; throw e; }); Sync.schedule(data, async () => { await Vault.save(data); render(); }); };
 async function syncNow(quiet = true) {
   try { if (await Sync.sync(data)) { await Vault.save(data); render(); } if (!quiet) alert('Синхронізовано'); }
   catch (e) { if (!quiet) alert('Помилка синхронізації: ' + e.message); }
@@ -91,7 +97,7 @@ async function unlock() {
     if (!data) return lockView(Vault.exists() ? 'Невірний PIN' : 'Забагато спроб — дані стерто');
     clearTimeout(pinLockTimer);
   }
-  Logic.pruneShopping(data); tab = 'home'; render();
+  Logic.pruneShopping(data); restoreCurrent(); tab = 'home'; render();
   syncNow();
 }
 function lock() { for (const k in docFiles) { if (docFiles[k]?.url) URL.revokeObjectURL(docFiles[k].url); delete docFiles[k]; } data = null; faceOk = false; current = null; Vault.lock(); clearInterval(tick); render(); }
@@ -197,7 +203,7 @@ views.home = () => {
       <div class="row">
         ${timed(c) ? `<button class="primary" data-act="start">Почати ${c.minutes} хв</button>` : ''}
         <button data-act="done">Зроблено</button><button data-act="other">Інше</button>
-      </div></div>` : current === false ? `<div class="card"><h2>План на сьогодні виконано 🎉</h2><p class="muted">Решта — бонус, без тиску.</p><button data-act="bonus">Є сили? Бонус</button></div>` : ''}
+      </div><button class="muted" data-act="hideCurrent">Відміна</button></div>` : current === false ? `<div class="card"><h2>План на сьогодні виконано 🎉</h2><p class="muted">Решта — бонус, без тиску.</p><button data-act="bonus">Є сили? Бонус</button></div>` : ''}
     <form data-form="timer" class="add quick"><h3>Таймер</h3>
       <select name="ref"><option value="">Своє (впиши нижче)</option>${data.routines.filter(timed).map(r => `<option value="${r.id}">${esc(r.title)}${r.goal ? ` (ціль ${hm(r.goal * 6e4)})` : ''}</option>`).join('')}</select>
       <input name="title" placeholder="Що робиш">
@@ -220,7 +226,7 @@ function planHint(r) {
 }
 function hiddenNotes() { try { return JSON.parse(localStorage.getItem('hidden-' + Logic.localDay()) || '[]'); } catch { return []; } }
 function next(all = false) { // after declining every planned item, keep offering the rest (off-plan habits) instead of "plan done"
-  current = Logic.pickNext(data, new Date(), skipped, all) || (!all && skipped.length && Logic.pickNext(data, new Date(), skipped, true)) || false; render(); }
+  current = Logic.pickNext(data, new Date(), skipped, all) || (!all && skipped.length && Logic.pickNext(data, new Date(), skipped, true)) || false; if (keepCurrent()) Vault.save(data).catch(() => {}); render(); }
 async function finishTimer(id) {
   const t = timers().find(x => x.id === id); if (!t) return;
   data.timers = timers().filter(x => x.id !== id);
@@ -735,6 +741,7 @@ const acts = {
   monthToggle: () => { showMonth = !showMonth; render(); },
   tab: v => { tab = v; render(); },
   other: () => { skipped.push(current.id); next(); },
+  hideCurrent: () => { current = null; if (keepCurrent()) Vault.save(data).catch(() => {}); render(); }, // hides the suggestion only; the task stays as it is
   done: async () => { if (current.kind === 'task' && (needsAnswer(current.item) || Logic.isPayment(current.item))) return acts.taskDone(current.id); if (current.kind === 'routine' && typeof current.item.ask === 'string') return acts.toggleRoutine(Logic.localDay() + '|' + current.id); Logic.markDone(data, current); current = null; await save(); next(); },
   start: () => { const c = current; startTimer(c.title, c.minutes, c.kind, c.id); },
   timerDone: v => { clearInterval(tick); finishTimer(v); },
