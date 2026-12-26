@@ -21,8 +21,8 @@ const Logic = (() => {
     for (const t of live(data, data.tasks)) {
       if (t.done || (t.from && t.from > today)) continue; // `from`: hidden from "what next" until then
       let s = 10;
-      if (t.due) {
-        const d = daysBetween(today, t.due);
+      if (target(t)) {
+        const d = daysBetween(today, target(t));
         s = d < 0 ? 100 - d * 5 : d === 0 ? 80 : d <= 3 ? 50 - d * 5 : 15;
       }
       if (t.focus) s += 30;
@@ -180,12 +180,14 @@ const Logic = (() => {
   const lastPaid = (data, t) => { const s = seriesOf(t);
     return live(data, data.tasks).filter(x => x !== t && seriesOf(x) === s && paidOf(x)?.date).map(paidOf).sort((a, b) => a.date < b.date ? 1 : -1)[0] || null; };
   // Covey matrix. Importance `imp` is set by the agents from the user's goals (user corrects it; missing = important);
-  // urgency comes from the due date: overdue or due within `urg` days (default URGENT_DAYS; agents set more for tasks that
-  // need preparation: gifts, orders, bookings, documents). 1 = urgent+important,
+  // urgency: overdue or due within URGENT_DAYS of `day`, or from the soft deadline `soft` on (tasks that need preparation:
+  // gifts, orders, bookings, documents get `soft` = the date to have it done by, `due` = the real deadline). 1 = urgent+important,
   // 2 = important not urgent (the zone to live in), 3 = urgent not important, 4 = neither.
   const URGENT_DAYS = 2;
   const isImportant = t => t.imp !== false;
-  const isUrgent = (t, day) => !!t.due && daysBetween(day, t.due) <= (t.urg ?? URGENT_DAYS);
+  const isUrgent = (t, day) => (!!t.soft && day >= t.soft) || (!!t.due && daysBetween(day, t.due) <= URGENT_DAYS);
+  // Date that drives sorting and "what next": the soft deadline when set, else the deadline.
+  const target = t => t.soft && (!t.due || t.soft < t.due) ? t.soft : t.due;
   const quadrant = (t, day = localDay()) => (isUrgent(t, day) ? 1 : 2) + (isImportant(t) ? 0 : 2);
   // Points for done tasks: important-not-urgent pays most, nothing is ever taken away.
   const Q_POINTS = { 1: 2, 2: 3, 3: 1, 4: 1 };
@@ -317,6 +319,6 @@ const Logic = (() => {
     return out.slice(0, 2);
   }
 
-  return { quadrant, isImportant, isUrgent, Q_POINTS, weekScore, isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
+  return { target, quadrant, isImportant, isUrgent, Q_POINTS, weekScore, isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

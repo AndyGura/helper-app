@@ -264,10 +264,10 @@ views.shop = () => {
 // Tap on a task opens an action sheet (never marks done by accident); long text lives in a separate details view.
 let sheetTask = null, infoTask = null;
 // Open tasks first, then by due date (soonest / overdue on top), no date last.
-const byDue = (a, b) => (!!a.done - !!b.done) || (a.due || '9').localeCompare(b.due || '9');
+const byDue = (a, b) => (!!a.done - !!b.done) || (Logic.target(a) || '9').localeCompare(Logic.target(b) || '9');
 const money = p => `${(+p.sum).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ${p.cur || 'грн'}`;
 const paidText = p => `✓ оплачено ${ddm(p.date)}${p.sum ? ' · ' + money(p) : ''}`;
-const taskMeta = t => [(p => p && p.date && paidText(p))(Logic.paidOf(t)), !t.done && t.monthly && (p => p && 'минулого разу ' + paidText(p).slice(2))(Logic.lastPaid(data, t)), t.due && ddm(t.due), t.monthly && `${t.months === 3 ? 'щокварталу' : t.months > 1 ? `кожні ${t.months} міс.` : 'щомісяця'} ${t.monthly}-го`, t.minutes && t.minutes + ' хв', (t.details || t.link || t.visitId || t.title.length > 80) && 'є подробиці'].filter(Boolean).join(' · ');
+const taskMeta = t => [(p => p && p.date && paidText(p))(Logic.paidOf(t)), !t.done && t.monthly && (p => p && 'минулого разу ' + paidText(p).slice(2))(Logic.lastPaid(data, t)), t.soft ? `до ${ddm(t.soft)}${t.due ? `, крайній ${ddm(t.due)}` : ''}` : t.due && ddm(t.due), t.monthly && `${t.months === 3 ? 'щокварталу' : t.months > 1 ? `кожні ${t.months} міс.` : 'щомісяця'} ${t.monthly}-го`, t.minutes && t.minutes + ' хв', (t.details || t.link || t.visitId || t.title.length > 80) && 'є подробиці'].filter(Boolean).join(' · ');
 // Tasks that ask to find something out: «Готово» asks for the answer (saved as t.answer for the agents' review).
 const needsAnswer = t => t.ask || /^\s*(уточнити|дізнатися|дізнатись|з[’'ʼ]ясувати|спитати|запитати|перевірити,? чи)/i.test(t.title);
 let answerTask = null, payTask = null;
@@ -288,7 +288,7 @@ function taskSheet() { const t = data.tasks.find(x => x.id === sheetTask); if (!
   if (answerTask === t.id) return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p>
     <form data-form="taskAnswer"><input type="hidden" name="id" value="${t.id}"><textarea name="answer" rows="4" placeholder="${esc(typeof t.ask === 'string' ? t.ask : 'Що дізнався? Помічник прочитає і зробить наступний крок')}" required>${esc(t.answer || '')}</textarea>
     <button class="primary">✓ Готово</button></form><button data-act="sheetClose">Скасувати</button></div></div>`;
-  return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p><p class="muted">${(q => `${QUAD[q][0]} ${QUAD[q][1]}`)(Logic.quadrant(t))}${t.due ? ` · до ${ddm(t.due)}` : ''}</p>
+  return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p><p class="muted">${(q => `${QUAD[q][0]} ${QUAD[q][1]}`)(Logic.quadrant(t))}${t.soft ? ` · до ${ddm(t.soft)}` : ''}${t.due ? ` · ${t.soft ? 'крайній ' : 'до '}${ddm(t.due)}` : ''}</p>
     ${t.done ? `<button class="primary" data-act="taskUndo" data-v="${t.id}">↩ Повернути в справи</button>` : `<button class="primary" data-act="taskDone" data-v="${t.id}">✓ Відмітити зробленим</button>`}
     <button data-act="taskInfo" data-v="${t.id}">Подробиці</button>
     ${t.done ? '' : `<button data-act="taskImp" data-v="${t.id}">${Logic.isImportant(t) ? 'Насправді неважливе' : 'Насправді важливе'}</button>`}
@@ -318,7 +318,7 @@ views.tasks = () => {
   const taskLi = t => t.id === editId ? `<li class="edit">${taskFormHtml(t)}</li>` : `<li class="${t.done ? 'done' : ''}" data-act="taskMenu" data-v="${t.id}"><span class="box"></span>
       <div><b class="clamp">${t.focus ? '★ ' : ''}${esc(t.title)}</b><small>${[!t.done && t.due && t.due < Logic.localDay() && '<span class="err">прострочено</span>', t.done && `+${qPts(t)} ${QUAD[Logic.quadrant(t, Logic.localDay(new Date(t.doneAt)))][0]}`, taskMeta(t)].filter(Boolean).join(' · ')}</small></div></li>`;
   const ld = Logic.localDay(), doneToday = Logic.live(data, data.tasks).filter(t => t.done && t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld); // done ones stay until tomorrow
-  const week = Date.parse(ld) + 7 * 864e5, now = open.filter(t => (!t.from || t.from <= ld) && (!t.due || Date.parse(t.due) <= week)), later = open.filter(t => !now.includes(t));
+  const week = Date.parse(ld) + 7 * 864e5, now = open.filter(t => (!t.from || t.from <= ld) && (!Logic.target(t) || Date.parse(Logic.target(t)) <= week)), later = open.filter(t => !now.includes(t));
   const spoiler = (title, list, open, cls = '') => list.length ? `<details ${open || list.some(t => t.id === editId) ? 'open' : ''}><summary${cls && ` class="${cls}"`}>${title} (${list.length})</summary><ul class="list">${list.map(taskLi).join('')}</ul></details>` : '';
   const quad = q => { const l = now.filter(t => Logic.quadrant(t, ld) === q), [e, name, hint] = QUAD[q], shownN = q <= 2 ? 3 : 0;
     if (!l.length) return '';
@@ -341,7 +341,8 @@ views.tasks = () => {
 function taskFormHtml(t) { const v = k => t?.[k] != null ? `value="${esc(String(t[k]))}"` : ''; return `
     <form data-form="${t ? 'saveTask' : 'addTask'}" class="add">${t ? `<input type="hidden" name="id" value="${t.id}">` : ''}
       <input name="title" placeholder="Нова справа" required ${v('title')}>
-      <div class="row"><input name="due" type="date" ${v('due')}><input name="minutes" type="number" min="1" placeholder="хв" ${v('minutes')}></div>
+      <div class="row"><label class="lbl">Дедлайн<input name="due" type="date" ${v('due')}></label><label class="lbl">Хвилин<input name="minutes" type="number" min="1" placeholder="хв" ${v('minutes')}></label></div>
+      <label class="lbl">М'який дедлайн: з цього дня справа стає терміновою (для подарунків, замовлень, записів)<input name="soft" type="date" ${v('soft')}></label>
       <textarea name="details" rows="2" placeholder="Подробиці (необов'язково)">${esc(t?.details || '')}</textarea>
       <input name="monthly" type="number" min="1" max="31" placeholder="Щомісяця, число (необов'язково)" ${v('monthly')}>
       <label><input name="imp" type="checkbox" ${!t || t.imp !== false ? 'checked' : ''}> Важливе (наближає до моїх цілей)</label>
@@ -835,7 +836,7 @@ const forms = {
   taskPaid: f => { const t = data.tasks.find(x => x.id === f.id); if (!t) return; const sum = parseFloat(String(f.sum || '').replace(/\s/g, '').replace(',', '.'));
     t.paid = { date: Logic.localDay(), ...(sum > 0 ? { sum } : {}) }; Logic.markDone(data, { kind: 'task', id: t.id }); sheetTask = null; payTask = null; if (current?.id === t.id) current = null; },
   packAdd: f => { const t = (data.trips || []).find(x => x.id === f.id); if (!t) return; (t.packing = t.packing || []).push({ id: Logic.id(), t: f.t.trim(), done: false }); Logic.touch(t); },
-  addTask: f => data.tasks.push({ u: Date.now(), id: Logic.id(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp, done: false }),
+  addTask: f => data.tasks.push({ u: Date.now(), id: Logic.id(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), soft: f.soft || undefined, minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp, done: false }),
   settings: f => { data.settings = { ...data.settings, ...f }; Chat.resetContext(); },
   addRoutine: f => data.routines.push(routineFrom(f, { id: Logic.id() })),
   saveRoutine: f => { const i = data.routines.findIndex(r => r.id === f.id); if (i >= 0) data.routines[i] = routineFrom(f, data.routines[i]); editId = null; },
@@ -846,7 +847,7 @@ const forms = {
     let ok = false; try { const b = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); ok = b.length === 65 && b.charCodeAt(0) === 4; } catch {}
     if (!ok) { vapidMsg = { ok: false, text: 'Це не схоже на ключ VAPID. Скопіюй увесь рядок Public key з Pi (≈87 символів).' }; return; }
     data.settings = { ...data.settings, vapid: k }; vapidMsg = { ok: true, text: 'Ключ збережено ✓ Тепер натисни «Увімкнути нагадування».' }; },
-  saveTask: f => { const t = data.tasks.find(x => x.id === f.id); if (t) Object.assign(t, { u: Date.now(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp }); editId = null; },
+  saveTask: f => { const t = data.tasks.find(x => x.id === f.id); if (t) Object.assign(t, { u: Date.now(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), soft: f.soft || undefined, minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp }); editId = null; },
 };
 // Monthly day (1–31) without a date → due on the next such day (today counts).
 function monthlyFields(f) { const m = Math.min(31, Math.max(0, Math.round(num(f.monthly) || 0))) || undefined;
