@@ -26,6 +26,8 @@ const Logic = (() => {
         s = d < 0 ? 100 - d * 5 : d === 0 ? 80 : d <= 3 ? 50 - d * 5 : 15;
       }
       if (t.focus) s += 30;
+      if (quadrant(t, today) === 2) s += 15; // lift important-not-urgent above trivia
+      else if (quadrant(t, today) === 4) s -= 5;
       out.push({ kind: 'task', id: t.id, title: t.title, minutes: t.minutes || 0, score: s, item: t });
     }
     for (const r of live(data, data.routines)) {
@@ -177,6 +179,21 @@ const Logic = (() => {
   const seriesOf = t => t.series || t.id.replace(/_\d{6}$/, '');
   const lastPaid = (data, t) => { const s = seriesOf(t);
     return live(data, data.tasks).filter(x => x !== t && seriesOf(x) === s && paidOf(x)?.date).map(paidOf).sort((a, b) => a.date < b.date ? 1 : -1)[0] || null; };
+  // Covey matrix. Importance `imp` is set by the agents from the user's goals (user corrects it; missing = important);
+  // urgency comes from the due date: overdue or due within URGENT_DAYS of `day`. 1 = urgent+important,
+  // 2 = important not urgent (the zone to live in), 3 = urgent not important, 4 = neither.
+  const URGENT_DAYS = 2;
+  const isImportant = t => t.imp !== false;
+  const isUrgent = (t, day) => !!t.due && daysBetween(day, t.due) <= URGENT_DAYS;
+  const quadrant = (t, day = localDay()) => (isUrgent(t, day) ? 1 : 2) + (isImportant(t) ? 0 : 2);
+  // Points for done tasks: important-not-urgent pays most, nothing is ever taken away.
+  const Q_POINTS = { 1: 2, 2: 3, 3: 1, 4: 1 };
+  const doneDay = t => t.done && t.doneAt ? localDay(new Date(t.doneAt)) : null;
+  function weekScore(data, day = localDay()) {
+    const days = new Set(weekDays(day)), done = live(data, data.tasks).filter(t => days.has(doneDay(t)));
+    const qs = done.map(t => quadrant(t, doneDay(t))), pts = qs.reduce((a, q) => a + Q_POINTS[q], 0);
+    return { pts, n: qs.length, q2: qs.filter(q => q === 2).length, by: [1, 2, 3, 4].map(q => qs.filter(x => x === q).length) };
+  }
   function markDone(data, c, now = new Date()) {
     if (c.kind === 'task') {
       const t = data.tasks.find(x => x.id === c.id);
@@ -299,6 +316,6 @@ const Logic = (() => {
     return out.slice(0, 2);
   }
 
-  return { isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
+  return { quadrant, isImportant, isUrgent, Q_POINTS, weekScore, isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

@@ -288,9 +288,10 @@ function taskSheet() { const t = data.tasks.find(x => x.id === sheetTask); if (!
   if (answerTask === t.id) return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p>
     <form data-form="taskAnswer"><input type="hidden" name="id" value="${t.id}"><textarea name="answer" rows="4" placeholder="${esc(typeof t.ask === 'string' ? t.ask : 'Що дізнався? Помічник прочитає і зробить наступний крок')}" required>${esc(t.answer || '')}</textarea>
     <button class="primary">✓ Готово</button></form><button data-act="sheetClose">Скасувати</button></div></div>`;
-  return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p>${t.due ? `<p class="muted">до ${ddm(t.due)}</p>` : ''}
+  return `<div class="sheetbg" data-act="sheetClose"><div class="sheetbox" data-act="noop"><p class="clamp"><b>${esc(t.title)}</b></p><p class="muted">${(q => `${QUAD[q][0]} ${QUAD[q][1]}`)(Logic.quadrant(t))}${t.due ? ` · до ${ddm(t.due)}` : ''}</p>
     ${t.done ? `<button class="primary" data-act="taskUndo" data-v="${t.id}">↩ Повернути в справи</button>` : `<button class="primary" data-act="taskDone" data-v="${t.id}">✓ Відмітити зробленим</button>`}
     <button data-act="taskInfo" data-v="${t.id}">Подробиці</button>
+    ${t.done ? '' : `<button data-act="taskImp" data-v="${t.id}">${Logic.isImportant(t) ? 'Насправді неважливе' : 'Насправді важливе'}</button>`}
     <div class="row"><button data-act="taskEdit" data-v="${t.id}">✎ Змінити</button><button class="danger" data-act="delTask" data-v="${t.id}">Видалити</button></div>
     <button data-act="sheetClose">Закрити</button></div></div>`; }
 views.taskInfo = () => { const t = data.tasks.find(x => x.id === infoTask); if (!t) { tab = 'tasks'; return views.tasks(); }
@@ -300,18 +301,36 @@ views.taskInfo = () => { const t = data.tasks.find(x => x.id === infoTask); if (
     ${t.done ? `<button data-act="taskUndo" data-v="${t.id}">↩ Повернути в справи</button>` : `<button class="primary" data-act="taskDone" data-v="${t.id}">✓ Відмітити зробленим</button>`}
     <button data-act="taskEdit" data-v="${t.id}">✎ Змінити</button>`); };
 
+// Covey quadrants (Logic.quadrant). Only tasks that matter this week are split; the rest wait under «Пізніше».
+const QUAD = { 1: ['🔥', 'Термінове і важливе', 'Зроби першим'], 2: ['🌱', 'Важливе, не термінове', 'Тут найбільше балів: так радить Кові'],
+  3: ['⚡', 'Термінове, неважливе', 'Швидко закрий або делегуй'], 4: ['💤', 'Не термінове, неважливе', 'Можна відкласти чи викреслити'] };
+const qPts = t => Logic.Q_POINTS[Logic.quadrant(t, t.doneAt ? Logic.localDay(new Date(t.doneAt)) : Logic.localDay())];
+function scoreLine() {
+  const ld = Logic.localDay(), w = Logic.weekScore(data, ld), p = Logic.weekScore(data, Logic.localDay(new Date(Date.parse(ld + 'T12:00:00') - 7 * 864e5)));
+  const share = w.n ? Math.round(100 * w.q2 / w.n) : 0;
+  return `<div class="score"><b>🏆 ${w.pts} ${w.pts % 10 === 1 && w.pts % 100 !== 11 ? 'бал' : [2, 3, 4].includes(w.pts % 10) && ![12, 13, 14].includes(w.pts % 100) ? 'бали' : 'балів'} за тиждень</b>${p.pts ? `<small>минулого тижня ${p.pts}</small>` : ''}
+    <div class="qbar">${[2, 1, 3, 4].map(q => w.by[q - 1] ? `<span class="q${q}" style="flex:${w.by[q - 1]}">${QUAD[q][0]}${w.by[q - 1]}</span>` : '').join('') || '<span class="q0">Відміть зроблене, і тут з’являться бали</span>'}</div>
+    ${w.n ? `<small>🌱 важливе-нетермінове: ${share}% зробленого${share >= 50 ? ' · як у Кові 👌' : ''} · 🌱 = 3 бали, 🔥 = 2, решта 1</small>` : ''}</div>`;
+}
 views.tasks = () => {
-  const open = Logic.live(data, data.tasks).filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
+  const open = Logic.live(data, data.tasks).filter(t => !t.done).sort(byDue);
   const today = Logic.doneSet(data, Logic.localDay());
   const taskLi = t => t.id === editId ? `<li class="edit">${taskFormHtml(t)}</li>` : `<li class="${t.done ? 'done' : ''}" data-act="taskMenu" data-v="${t.id}"><span class="box"></span>
-      <div><b class="clamp">${t.focus ? '★ ' : ''}${esc(t.title)}</b><small>${taskMeta(t)}</small></div></li>`;
+      <div><b class="clamp">${t.focus ? '★ ' : ''}${esc(t.title)}</b><small>${[!t.done && t.due && t.due < Logic.localDay() && '<span class="err">прострочено</span>', t.done && `+${qPts(t)} ${QUAD[Logic.quadrant(t, Logic.localDay(new Date(t.doneAt)))][0]}`, taskMeta(t)].filter(Boolean).join(' · ')}</small></div></li>`;
   const ld = Logic.localDay(), doneToday = Logic.live(data, data.tasks).filter(t => t.done && t.doneAt && Logic.localDay(new Date(t.doneAt)) === ld); // done ones stay until tomorrow
-  const top = open.slice(0, 3), overdue = open.slice(3).filter(t => t.due && t.due < ld), later = open.slice(3).filter(t => !overdue.includes(t));
+  const week = Date.parse(ld) + 7 * 864e5, now = open.filter(t => (!t.from || t.from <= ld) && (!t.due || Date.parse(t.due) <= week)), later = open.filter(t => !now.includes(t));
   const spoiler = (title, list, open, cls = '') => list.length ? `<details ${open || list.some(t => t.id === editId) ? 'open' : ''}><summary${cls && ` class="${cls}"`}>${title} (${list.length})</summary><ul class="list">${list.map(taskLi).join('')}</ul></details>` : '';
+  const quad = q => { const l = now.filter(t => Logic.quadrant(t, ld) === q), [e, name, hint] = QUAD[q], shownN = q <= 2 ? 3 : 0;
+    if (!l.length) return '';
+    const head = `<h3 class="qh q${q}">${e} ${name} <small>${l.length}</small></h3>`;
+    if (!shownN) return spoiler(`${e} ${name}`, l, false) .replace('<ul', `<p class="muted">${hint}</p><ul`);
+    return `${head}<p class="muted">${hint}</p><ul class="list">${l.slice(0, shownN).map(taskLi).join('')}</ul>${spoiler('ще', l.slice(shownN))}`; };
   const routineLi = routineLiFactory(today);
   const plan = Logic.dayPlan(data, Logic.localDay()), inPlan = Logic.live(data, data.routines).filter(r => plan.has(r.id)), rest = Logic.live(data, data.routines).filter(r => !plan.has(r.id));
-  shell(`<h1>Справи</h1><ul class="list">${top.map(taskLi).join('') || '<p class="muted">Немає справ</p>'}${doneToday.map(taskLi).join('')}</ul>
-    ${spoiler('Прострочені', overdue, true, 'err')}${spoiler('Пізніше', later)}
+  shell(`<h1>Справи</h1>${scoreLine()}
+    ${[1, 2, 3, 4].map(quad).join('') || '<p class="muted">На цей тиждень справ немає</p>'}
+    ${doneToday.length ? `<h3>✓ Зроблено сьогодні</h3><ul class="list">${doneToday.map(taskLi).join('')}</ul>` : ''}
+    ${spoiler('Пізніше', later)}
     ${taskFormHtml()}
     <h1>Сьогодні</h1><p class="muted">Обов'язкові — завжди. Решта: до ${Logic.dailyCap(data, Logic.localDay())} на день${Logic.isKidsWeek(data, Logic.localDay()) ? ' (тиждень з дітьми)' : ''}.</p>
     <ul class="list">${inPlan.map(routineLi).join('')}</ul>
@@ -325,6 +344,7 @@ function taskFormHtml(t) { const v = k => t?.[k] != null ? `value="${esc(String(
       <div class="row"><input name="due" type="date" ${v('due')}><input name="minutes" type="number" min="1" placeholder="хв" ${v('minutes')}></div>
       <textarea name="details" rows="2" placeholder="Подробиці (необов'язково)">${esc(t?.details || '')}</textarea>
       <input name="monthly" type="number" min="1" max="31" placeholder="Щомісяця, число (необов'язково)" ${v('monthly')}>
+      <label><input name="imp" type="checkbox" ${!t || t.imp !== false ? 'checked' : ''}> Важливе (наближає до моїх цілей)</label>
       <label><input name="focus" type="checkbox" ${t?.focus ? 'checked' : ''}> Фокус ★</label>
       <button class="primary">${t ? 'Зберегти' : 'Додати'}</button>${t ? '<button type="button" data-act="edit" data-v="">Скасувати</button>' : ''}</form>`; }
 // Expandable routine details; data-act=noop so opening it never ticks the habit. Use rdet(r) in EVERY routine/meal row.
@@ -559,7 +579,7 @@ views.cal = () => {
     const rs = Logic.live(data, data.routines), others = rs.filter(r => !main(r) && !isMeal(r));
     const hs = rs.filter(main), habits = hs.filter(r => !isMeal(r)), meals = rs.filter(r => isMeal(r) && (main(r) || Logic.appliesOn(r, calSel, data)));
     return `${tasks.length ? '<h3>Справи</h3>' : ''}<ul class="list">
-      ${tasks.map(t => `<li class="${t.done ? 'done' : ''}" data-act="${calSel < Logic.localDay() ? 'toggleTaskDone' : 'taskMenu'}" data-v="${calSel < Logic.localDay() ? t.id + '|' + calSel : t.id}"><span class="box"></span><div><b>${esc(t.title)}</b><small>${!t.done && t.due < calSel ? `справа · прострочено з ${+t.due.slice(8)}.${t.due.slice(5, 7)}` : 'справа'}</small></div></li>`).join('')}</ul>
+      ${tasks.map(t => `<li class="${t.done ? 'done' : ''}" data-act="${calSel < Logic.localDay() ? 'toggleTaskDone' : 'taskMenu'}" data-v="${calSel < Logic.localDay() ? t.id + '|' + calSel : t.id}"><span class="box"></span><div><b>${esc(t.title)}</b><small>${!t.done && t.due < calSel ? `справа · прострочено з ${+t.due.slice(8)}.${t.due.slice(5, 7)}` : 'справа'}${t.done ? ` · +${qPts(t)}` : ''} ${QUAD[Logic.quadrant(t, t.done && t.doneAt ? Logic.localDay(new Date(t.doneAt)) : calSel)][0]}</small></div></li>`).join('')}</ul>
       ${habits.length ? `<h3>Звички</h3><ul class="list">${habits.map(li).join('')}</ul>` : ''}
       ${meals.length ? `<h3>🍽 Їжа</h3><ul class="list">${meals.map(li).join('')}</ul>` : ''}
       ${others.length ? `<details><summary>${calSel === Logic.localDay() ? 'Інші звички (поза планом)' : 'Інші звички — відмітити заднім числом'} (${others.length})</summary><ul class="list">${others.map(li).join('')}</ul></details>` : ''}`;
@@ -748,6 +768,7 @@ const acts = {
   toggleShop: async v => { const i = data.shopping.find(x => x.id === v); i.done = !i.done; i.doneAt = new Date().toISOString(); Logic.touch(i); await save(); render(); },
   toggleTask: async v => { Logic.markDone(data, { kind: 'task', id: v }); await save(); render(); },
   taskMenu: v => { sheetTask = v; render(); },
+  taskImp: async v => { const t = data.tasks.find(x => x.id === v); if (t) { t.imp = !Logic.isImportant(t); Logic.touch(t); } sheetTask = null; await save(); render(); },
   sheetClose: () => { sheetTask = null; answerTask = null; payTask = null; askRoutine = null; render(); }, noop: () => {},
   taskDone: async v => { const t = data.tasks.find(x => x.id === v); if (t && needsAnswer(t)) { sheetTask = v; answerTask = v; return render(); }
     if (t && Logic.isPayment(t)) { sheetTask = v; payTask = v; return render(); }
@@ -814,7 +835,7 @@ const forms = {
   taskPaid: f => { const t = data.tasks.find(x => x.id === f.id); if (!t) return; const sum = parseFloat(String(f.sum || '').replace(/\s/g, '').replace(',', '.'));
     t.paid = { date: Logic.localDay(), ...(sum > 0 ? { sum } : {}) }; Logic.markDone(data, { kind: 'task', id: t.id }); sheetTask = null; payTask = null; if (current?.id === t.id) current = null; },
   packAdd: f => { const t = (data.trips || []).find(x => x.id === f.id); if (!t) return; (t.packing = t.packing || []).push({ id: Logic.id(), t: f.t.trim(), done: false }); Logic.touch(t); },
-  addTask: f => data.tasks.push({ u: Date.now(), id: Logic.id(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, done: false }),
+  addTask: f => data.tasks.push({ u: Date.now(), id: Logic.id(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp, done: false }),
   settings: f => { data.settings = { ...data.settings, ...f }; Chat.resetContext(); },
   addRoutine: f => data.routines.push(routineFrom(f, { id: Logic.id() })),
   saveRoutine: f => { const i = data.routines.findIndex(r => r.id === f.id); if (i >= 0) data.routines[i] = routineFrom(f, data.routines[i]); editId = null; },
@@ -825,7 +846,7 @@ const forms = {
     let ok = false; try { const b = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)); ok = b.length === 65 && b.charCodeAt(0) === 4; } catch {}
     if (!ok) { vapidMsg = { ok: false, text: 'Це не схоже на ключ VAPID. Скопіюй увесь рядок Public key з Pi (≈87 символів).' }; return; }
     data.settings = { ...data.settings, vapid: k }; vapidMsg = { ok: true, text: 'Ключ збережено ✓ Тепер натисни «Увімкнути нагадування».' }; },
-  saveTask: f => { const t = data.tasks.find(x => x.id === f.id); if (t) Object.assign(t, { u: Date.now(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus }); editId = null; },
+  saveTask: f => { const t = data.tasks.find(x => x.id === f.id); if (t) Object.assign(t, { u: Date.now(), title: f.title.trim(), details: f.details?.trim() || undefined, ...monthlyFields(f), minutes: num(f.minutes), focus: !!f.focus, imp: !!f.imp }); editId = null; },
 };
 // Monthly day (1–31) without a date → due on the next such day (today counts).
 function monthlyFields(f) { const m = Math.min(31, Math.max(0, Math.round(num(f.monthly) || 0))) || undefined;
