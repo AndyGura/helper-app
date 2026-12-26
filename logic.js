@@ -180,11 +180,12 @@ const Logic = (() => {
   const lastPaid = (data, t) => { const s = seriesOf(t);
     return live(data, data.tasks).filter(x => x !== t && seriesOf(x) === s && paidOf(x)?.date).map(paidOf).sort((a, b) => a.date < b.date ? 1 : -1)[0] || null; };
   // Covey matrix. Importance `imp` is set by the agents from the user's goals (user corrects it; missing = important);
-  // urgency comes from the due date: overdue or due within URGENT_DAYS of `day`. 1 = urgent+important,
+  // urgency comes from the due date: overdue or due within `urg` days (default URGENT_DAYS; agents set more for tasks that
+  // need preparation: gifts, orders, bookings, documents). 1 = urgent+important,
   // 2 = important not urgent (the zone to live in), 3 = urgent not important, 4 = neither.
   const URGENT_DAYS = 2;
   const isImportant = t => t.imp !== false;
-  const isUrgent = (t, day) => !!t.due && daysBetween(day, t.due) <= URGENT_DAYS;
+  const isUrgent = (t, day) => !!t.due && daysBetween(day, t.due) <= (t.urg ?? URGENT_DAYS);
   const quadrant = (t, day = localDay()) => (isUrgent(t, day) ? 1 : 2) + (isImportant(t) ? 0 : 2);
   // Points for done tasks: important-not-urgent pays most, nothing is ever taken away.
   const Q_POINTS = { 1: 2, 2: 3, 3: 1, 4: 1 };
