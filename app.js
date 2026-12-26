@@ -204,7 +204,8 @@ views.home = () => {
       <div class="row"><input name="minutes" type="number" min="1" placeholder="хв (порожньо = секундомір)"><button class="primary">Почати</button></div></form>
     <form data-form="memo" class="add quick"><h3>Запам'ятай</h3>
       <textarea name="text" rows="2" placeholder="Факт, ідея, що завгодно (напр. розмір шин 275/45 R20)" required></textarea>
-      <button class="primary">Зберегти</button>
+      <div class="row">${Voice.ok ? `<button type="button" class="mic${Voice.on ? ' rec' : ''}" data-act="voice">${Voice.on ? '■ Стоп' : '🎤 Надиктувати'}</button>` : ''}<button class="primary">Зберегти</button></div>
+      <p class="muted" id="voiceMsg">${esc(Voice.msg || (Voice.ok ? '' : 'Можна диктувати голосом: 🎤 на клавіатурі.'))}</p>
       ${(() => { const ms = data.memos || [], wait = ms.filter(m => !m.result);
         return (wait.length ? `<p class="muted">Чекають, поки помічник розкладе (на найближчому огляді): ${wait.length}</p>` : '')
           + ms.filter(m => m.result).map(m => `<div class="note"><p><b>${esc(m.text)}</b><br><small class="muted">→ ${linkify(m.result)}</small></p>
@@ -647,6 +648,34 @@ views.settings = () => { const s = data.settings || {}; shell(`${teamHtml()}<h1>
   <h3>Небезпечно</h3><button class="danger" data-act="wipe">Стерти всі дані</button>`); };
 
 // ---------- Events ----------
+// Voice input for the memo field: the browser's own speech recognition (on iOS Apple's, as keyboard dictation), no audio
+// leaves the device through this app. Text lands in the textarea to be checked before saving. iOS home screen apps may
+// lack the API or stop returning results after the first session (WebKit bugs 225298, 321436): a watchdog then says to
+// use the keyboard's microphone instead.
+const Voice = {
+  SR: window.SpeechRecognition || window.webkitSpeechRecognition, on: false, msg: '', rec: null, dog: 0,
+  get ok() { return !!this.SR; },
+  field() { return document.querySelector('form[data-form=memo] textarea'); },
+  say(msg) { this.msg = msg; const el = document.getElementById('voiceMsg'); if (el) el.textContent = msg;
+    const b = document.querySelector('[data-act=voice]'); if (b) { b.textContent = this.on ? '■ Стоп' : '🎤 Надиктувати'; b.classList.toggle('rec', this.on); } },
+  toggle() { this.on ? this.rec?.stop() : this.start(); },
+  start() {
+    const r = this.rec = new this.SR(), base = (this.field()?.value || '').trim();
+    r.lang = 'uk-UA'; r.interimResults = true; r.continuous = false;
+    let heard = false;
+    const fail = m => { this.on = false; clearTimeout(this.dog); try { r.abort(); } catch {} this.say(m); };
+    r.onresult = e => { heard = true; clearTimeout(this.dog);
+      const t = [...e.results].map(x => x[0].transcript).join('').trim(), f = this.field();
+      if (f) f.value = [base, t].filter(Boolean).join(base && !/[.!?]$/.test(base) ? '. ' : ' '); };
+    r.onerror = e => fail(['not-allowed', 'service-not-allowed'].includes(e.error)
+      ? 'Немає доступу до мікрофона або розпізнавання. Скористайся 🎤 на клавіатурі.'
+      : e.error === 'no-speech' ? 'Нічого не почув. Спробуй ще раз.' : 'Не вийшло розпізнати. Скористайся 🎤 на клавіатурі.');
+    r.onend = () => { if (!this.on) return; this.on = false; clearTimeout(this.dog);
+      this.say(heard ? 'Перевір текст і натисни «Зберегти».' : 'Нічого не почув. Спробуй ще раз.'); };
+    this.dog = setTimeout(() => !heard && fail('Розпізнавання не відповідає. Скористайся 🎤 на клавіатурі.'), 10000);
+    try { r.start(); this.on = true; this.say('Говори… (пауза = кінець)'); } catch { fail('Не вийшло запустити. Скористайся 🎤 на клавіатурі.'); }
+  },
+};
 const acts = {
   agentsDone: async () => { const ids = [...$app.querySelectorAll('input[name=agent]:checked')].map(i => i.value);
     const had = Agents.chosen(data); if (data.settings?.ghRepo) await syncNow(); // never overwrite roles the data repo already has
@@ -726,6 +755,7 @@ const acts = {
   taskUndo: async v => { const t = data.tasks.find(x => x.id === v); if (t) { t.done = false; delete t.doneAt; delete t.paid; Logic.touch(t); } sheetTask = null; await save(); render(); },
   taskInfo: v => { infoTask = v; sheetTask = null; tab = 'taskInfo'; render(); },
   taskEdit: v => { editId = v; sheetTask = null; tab = 'tasks'; render(); document.querySelector('li.edit')?.scrollIntoView({ block: 'center' }); },
+  voice: () => Voice.toggle(),
   dismissMemo: async v => { Logic.remove(data, 'memos', v); await save(); render(); },
   hideNote: v => { try { const k = 'hidden-' + Logic.localDay(); localStorage.setItem(k, JSON.stringify([...hiddenNotes(), v])); } catch {} render(); },
   dismiss: async v => { Logic.remove(data, 'inbox', v); await save(); render(); },
@@ -772,7 +802,7 @@ function routineFrom(f, old) {
 }
 const forms = {
   checkin: f => (data.checkins = data.checkins || []).push({ u: Date.now(), id: Logic.id(), date: Logic.localDay(), text: f.text.trim() }),
-  memo: f => (data.memos = data.memos || []).push({ u: Date.now(), id: Logic.id(), text: f.text.trim(), date: new Date().toISOString() }),
+  memo: f => (Voice.msg = '', data.memos = data.memos || []).push({ u: Date.now(), id: Logic.id(), text: f.text.trim(), date: new Date().toISOString() }),
   addShop: f => data.shopping.push({ u: Date.now(), id: Logic.id(), store: f.store.trim() || f.storeSel || 'Інше', text: f.text.trim(), note: f.note.trim(), done: false }),
   visitNew: f => { (data.visits = data.visits || []).push({ id: Logic.id(), u: Date.now(), title: f.title.trim(), date: f.date || null, items: [] }); },
   visitAdd: f => { const v = (data.visits || []).find(x => x.id === f.id); if (!v) return; (v.items = v.items || []).push({ id: Logic.id(), t: f.t.trim(), kind: f.kind, done: false }); Logic.touch(v); },
