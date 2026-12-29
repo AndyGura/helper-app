@@ -13,6 +13,8 @@ const Logic = (() => {
   const live = (data, list) => { const off = offRoles(data); return (list || []).filter(x => !x.role || !off.has(x.role)); };
 
   // Candidates: open one-off tasks + routines whose time window is now and not done today.
+  // Appointment = a task at a fixed time (`at: "HH:MM"`, or a clock time in its title): not a «what next» suggestion.
+  const isAppointment = t => !!t.at || /(^|[^\d:])([01]?\d|2[0-3]):[0-5]\d(?![\d:])/.test(t.title || '');
   function candidates(data, now = new Date(), all = false) {
     const today = localDay(now), h = now.getHours() + now.getMinutes() / 60, wd = now.getDay();
     const doneToday = doneSet(data, today), plan = all ? null : dayPlan(data, today);
@@ -20,6 +22,7 @@ const Logic = (() => {
     const out = [];
     for (const t of live(data, data.tasks)) {
       if (t.done || (t.from && t.from > today)) continue; // `from`: hidden from "what next" until then
+      if (isAppointment(t)) continue; // fixed-time appointment: it happens at its time, never «do it now»
       let s = 10;
       if (target(t)) {
         const d = daysBetween(today, target(t));
@@ -319,6 +322,6 @@ const Logic = (() => {
     return out.slice(0, 2);
   }
 
-  return { target, quadrant, isImportant, isUrgent, Q_POINTS, weekScore, isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
+  return { isAppointment, target, quadrant, isImportant, isUrgent, Q_POINTS, weekScore, isPayment, paidOf, lastPaid, offRoles, live, energyGuess, monthlyDue, rollMonthly, planNow, weekDays, noticed, isKidsWeek, dailyCap, dayPlan, weekCount, sinceLast, dueEvery, streak, coveredAhead, appliesOn, offOn, setOff, addTime, timeOn, doneSet, setRoutine, empty, candidates, pickNext, markDone, pruneShopping, localDay, id, touch, remove, merge, COLLECTIONS };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;
