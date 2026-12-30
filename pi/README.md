@@ -92,6 +92,15 @@ Paste `api_id`, `api_hash` (hidden), the bots it may talk to (`@bot_one @bot_two
 - `session revoked or invalid`: the session was ended in Telegram → run setup again. Stop: `crontab -e`, delete the `tg-jobs.mjs` line, and end the session in Telegram.
 - Job format: the comment at the top of `tg-jobs.mjs`.
 
+## Optional: in-app chat through Claude (your claude.ai subscription, no API key)
+
+Every 2 min the Pi checks for memos without an answer and starts a Claude Code scheduled task once; that session reads the memos from the data repo, does what they ask and writes the answers back (shown under the memo in the app). Each start is one cloud session on your plan; at most 30 starts per hour.
+
+1. Browser: https://claude.ai/code/routines → open the chat task (prompt: answer memos without `result`) → menu next to its name → **Edit** → in the **Trigger** row click **+** → **API**.
+2. Copy the **Fire URL**, click **Generate token**, copy the token (`sk-ant-oat01-…`, shown once). You don't need **Save changes**.
+3. On the Pi: `cd ~/helper-app/pi && git pull && bash chat-setup.sh`, paste the URL and the token (hidden). It saves them in `~/.helper-push.env`, installs the cron job and starts one test session.
+4. Log: `tail ~/.helper-chat.log`. New token (lost or leaked): **Regenerate** in the same panel, run `bash chat-setup.sh` again. Turn off: `crontab -e`, delete the `chat.mjs` line.
+
 ## Later
 
 - **Ad-hoc push**: add an `inbox` item with `"push": "<neutral text>"` to `data/app.json`; it is sent once on the next run (≤15 min).
