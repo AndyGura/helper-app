@@ -308,15 +308,17 @@ const Logic = (() => {
     if (over.length) out.push({ id: 'over', text: `Прострочено: «${over[0].title}»${over.length > 1 ? ` і ще ${over.length - 1}` : ''}. Може, закрити або перенести?` });
     const soon = open.filter(t => t.due >= today && daysBetween(today, t.due) <= 2).sort((a, b) => a.due < b.due ? -1 : 1)[0];
     if (soon) { const d = daysBetween(today, soon.due); out.push({ id: 'soon', text: `${d === 0 ? 'Сьогодні' : d === 1 ? 'Завтра' : 'Післязавтра'} дедлайн: «${soon.title}».` }); }
-    const missed = r => { let n = 0; const x = new Date(today + 'T12:00:00');
+    // Days before the habit existed (created, else last edit) never count as missed.
+    const missed = r => { let n = 0; const x = new Date(today + 'T12:00:00'), born = (r.created || r.u) ? localDay(new Date(r.created || r.u)) : '';
       for (let i = 0; i < 14 && n < 3; i++) { x.setDate(x.getDate() - 1); const k = localDay(x);
+        if (k < born) break;
         if (!appliesOn(r, k, data) || offOn(data, k, r.id)) continue; if (doneSet(data, k).has(r.id) || coveredAhead(data, r, k)) return 0; n++; }
       return n; };
     const routines = live(data, data.routines).filter(r => !r.fixed && !r.perWeek && !r.every);
     // Only nag about habits scheduled today (no weekday habits on weekends).
     const todays = routines.filter(r => appliesOn(r, today, data) && !offOn(data, today, r.id));
     const m = todays.find(r => (r.prio || 2) === 1 && missed(r) >= 3) || todays.find(r => missed(r) >= 3 && r.prio !== 3);
-    if (m) out.push({ id: 'miss:' + m.id, text: `«${m.title}» не було 3 дні. Хоч 5 хвилин сьогодні?` });
+    if (m) out.push({ id: 'miss:' + m.id, text: `«${m.title}» не було 3 дні. ${m.minutes ? 'Хоч 5 хвилин сьогодні?' : 'Спробуєш сьогодні?'}` });
     const best = routines.map(r => [r, streak(data, r, today)]).filter(([, n]) => n >= 5).sort((a, b) => b[1] - a[1])[0];
     if (best) out.push({ id: 'streak:' + best[0].id, text: `«${best[0].title}»: ${best[1]} днів поспіль 💪` });
     return out.slice(0, 2);
